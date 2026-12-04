@@ -163,6 +163,8 @@ before the next bump.
 
 ## Updating upstream
 
+Update `inputs.omarchy-src.url` in `flake.nix` to the target revision first, then:
+
 ```bash
 nix flake lock --update-input omarchy-src
 nix flake check
