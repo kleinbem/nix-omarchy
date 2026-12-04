@@ -466,6 +466,8 @@ docs/                  # install.md, options.md, UPSTREAM.md, vm.md,
 
 ## Updating upstream
 
+Update `inputs.omarchy-src.url` in [`flake.nix`](flake.nix) to the target revision first, then refresh the lock entry and run acceptance checks:
+
 ```bash
 nix flake lock --update-input omarchy-src
 nix flake check

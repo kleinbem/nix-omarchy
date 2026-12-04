@@ -289,6 +289,8 @@ file fails the build until classified). Summary by class:
 
 ## When upstream updates
 
+Update `inputs.omarchy-src.url` in `flake.nix` to the target revision first, then:
+
 ```bash
 nix flake lock --update-input omarchy-src
 nix flake check
@@ -311,6 +313,8 @@ flaked source or a checkout of the new `omarchy-src` rev for diffing
 against the previous one.
 
 ### 1. Bump and build
+
+Update `inputs.omarchy-src.url` in `flake.nix` to the intended upstream revision first, then lock and check:
 
 ```bash
 nix flake lock --update-input omarchy-src
