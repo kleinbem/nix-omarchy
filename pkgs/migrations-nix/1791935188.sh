@@ -9,6 +9,11 @@ echo "Stop browsers asking to be the default behind Omarchy's link routing"
 # association this guards is already Omarchy-managed via xdg-settings.
 for flags_file in "$HOME"/.config/{chromium,chrome,microsoft-edge-stable,brave,brave-origin}-flags.conf; do
   [[ -f $flags_file ]] || continue
+  # Skip read-only symlink targets (e.g. Home Manager store links) instead of failing.
+  if [[ -L $flags_file && ! -w $(readlink -f -- "$flags_file") ]]; then
+    echo "Preserving read-only symlinked $flags_file"
+    continue
+  fi
   grep -qxF -- '--no-default-browser-check' "$flags_file" && continue
 
   [[ -n $(tail -c1 "$flags_file") ]] && echo >>"$flags_file"

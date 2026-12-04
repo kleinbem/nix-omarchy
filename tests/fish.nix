@@ -105,6 +105,15 @@
 
     # EDITOR/SUDO_EDITOR mirror default/bash/envs and arrive via PAM
     # (sessionVariables -> /etc/pam/environment -> pam_env on the su session).
+    # Verify PAM expansion via non-login /bin/sh first so neither Fish's
+    # vendor_conf.d nor /etc/profile (/etc/set-environment) masks it.
+    pam_editor = machine.succeed("env -u EDITOR -u SUDO_EDITOR su -s /bin/sh demo -c 'printenv EDITOR'").strip()
+    assert pam_editor == "omarchy-launch-editor --inline", \
+        "EDITOR wrong in PAM session: %r" % pam_editor
+    pam_sudo_editor = machine.succeed("env -u EDITOR -u SUDO_EDITOR su -s /bin/sh demo -c 'printenv SUDO_EDITOR'").strip()
+    assert pam_sudo_editor == "omarchy-launch-editor --inline", \
+        "SUDO_EDITOR wrong in PAM session: %r" % pam_sudo_editor
+
     editor = machine.succeed(as_demo("printenv EDITOR")).strip()
     assert editor == "omarchy-launch-editor --inline", \
         "EDITOR wrong in login session: %r" % editor

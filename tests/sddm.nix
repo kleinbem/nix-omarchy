@@ -88,7 +88,8 @@
     # quickshell registered its IPC instance — the desktop is really up
     # (same signal the other tests use).
     machine.wait_until_succeeds(
-        "su - demo -c 'quickshell list 2>/dev/null | grep -q .'",
+        "su - demo -c 'quickshell list --all --json 2>/dev/null"
+        " | jq -e \"any(.[]; .config_path? | strings | endswith(\\\"/share/omarchy/shell/shell.qml\\\"))\"'",
         timeout=60,
     )
 
@@ -123,19 +124,24 @@
 
     # --- Greeter wiring (static surface). --------------------------------
     # The generated SDDM config is what the daemon reads on a real install.
+    import configparser
     conf = machine.succeed("cat /etc/sddm.conf.d/00-nixos.conf")
-    assert "Current=omarchy" in conf, \
+    cp = configparser.ConfigParser(interpolation=None)
+    cp.optionxform = str
+    cp.read_string(conf)
+    assert cp.get("Theme", "Current", fallback=None) == "omarchy", \
         "SDDM is not configured for the omarchy theme: %r" % conf
     # The exact session file block (G) wires: both hyprland-uwsm.desktop and
     # the bare hyprland.desktop set DesktopNames=Hyprland, so the runtime
     # env assert below cannot tell them apart — pin the configured name here.
-    assert "Session=hyprland-uwsm.desktop" in conf, \
+    assert cp.get("Autologin", "Session", fallback=None) == "hyprland-uwsm.desktop", \
         "SDDM's autologin session is not the uwsm entry: %r" % conf
-    assert "DefaultSession=hyprland-uwsm.desktop" in conf, \
+    assert cp.get("General", "DefaultSession", fallback=None) == "hyprland-uwsm.desktop", \
         "SDDM's default session is not the uwsm entry: %r" % conf
-    assert "CompositorCommand=Hyprland --config " in conf, \
+    compositor_cmd = cp.get("Wayland", "CompositorCommand", fallback="")
+    assert compositor_cmd.startswith("Hyprland --config "), \
         "SDDM's Wayland greeter does not run under Hyprland: %r" % conf
-    assert "/share/sddm/hyprland.lua" in conf, \
+    assert "/share/sddm/hyprland.lua" in compositor_cmd, \
         "CompositorCommand does not use the vendored greeter config: %r" % conf
 
     theme_dir = "/run/current-system/sw/share/sddm/themes/omarchy"

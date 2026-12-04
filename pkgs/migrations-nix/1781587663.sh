@@ -37,6 +37,15 @@ if [[ -d $nvim_config_dir ]] && { symlink_managed "$nvim_provider" || symlink_ma
   echo "Review remote clipboard settings in your dotfile configuration manually."
 elif [[ -d $nvim_config_dir && -n $provider_source ]]; then
   mkdir -p "$(dirname "$nvim_provider")"
+  if [[ -f $nvim_provider ]] && ! cmp -s "$nvim_provider" "$provider_source"; then
+    if provider_backup=$(mktemp "$nvim_provider.bak.XXXXXX") && cp -p "$nvim_provider" "$provider_backup"; then
+      echo "Previous Neovim provider saved to $provider_backup"
+    else
+      rm -f -- "${provider_backup:-}"
+      echo "Could not back up $nvim_provider; leaving it unchanged" >&2
+      exit 1
+    fi
+  fi
   # Staged next to each target (same filesystem: an atomic rename).
   staged=$(mktemp "$nvim_provider.new.XXXXXX")
   trap 'rm -f -- "$staged"' EXIT

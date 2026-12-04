@@ -122,7 +122,8 @@
     machine.wait_for_unit("multi-user.target")
     machine.wait_for_file("/run/user/1000/wayland-1", timeout=120)
     machine.wait_until_succeeds(
-        "su - demo -c 'quickshell list 2>/dev/null | grep -q .'",
+        "su - demo -c 'quickshell list --all --json 2>/dev/null"
+        " | jq -e \"any(.[]; .config_path? | strings | endswith(\\\"/share/omarchy/shell/shell.qml\\\"))\"'",
         timeout=60,
     )
 

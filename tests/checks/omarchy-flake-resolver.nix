@@ -117,13 +117,13 @@ pkgs.runCommand "omarchy-flake-resolver-check"
     # --- trailing slash and relative-path forms canonicalize ------
     mkrepo "$TMPDIR/repo-slash"
     got=$(OMARCHY_NIX_FLAKE="$TMPDIR/repo-slash/" omarchy-update-system-pkgs)
-    grep -q "Using flake: $(canon "$TMPDIR/repo-slash")" <<<"$got" || fail "trailing slash: $got"
+    grep -qxF "Using flake: $(canon "$TMPDIR/repo-slash")" <<<"$got" || fail "trailing slash: $got"
     got=$(
       cd "$TMPDIR"
       mkdir -p rel-repo && echo '{ }' >rel-repo/flake.nix
       OMARCHY_NIX_FLAKE=rel-repo omarchy-update-system-pkgs
     )
-    grep -q "Using flake: $(canon "$TMPDIR/rel-repo")" <<<"$got" || fail "relative path: $got"
+    grep -qxF "Using flake: $(canon "$TMPDIR/rel-repo")" <<<"$got" || fail "relative path: $got"
     echo "trailing-slash/relative OK"
 
     # --- whitespace in the path -------------------------------------
@@ -141,14 +141,19 @@ pkgs.runCommand "omarchy-flake-resolver-check"
     [[ $(jq '.features | length' "$HOME/omarchy-nix/omarchy-packages.json") == 0 ]] ||
       fail "add fell back to another checkout!"
 
+    cp "$HOME/omarchy-nix/omarchy-packages.json" "$TMPDIR/cand-before-remove.json"
     mkdir -p "$TMPDIR/repo-noflake"
     if OMARCHY_NIX_FLAKE=$TMPDIR/repo-noflake omarchy-nix-remove firefox >/dev/null 2>&1; then
       fail "dir without flake.nix must fail"
     fi
+    cmp -s "$TMPDIR/cand-before-remove.json" "$HOME/omarchy-nix/omarchy-packages.json" ||
+      fail "remove without flake.nix modified candidate checkout!"
     # the remove picker path (no args) fails closed too
     if OMARCHY_NIX_FLAKE=$TMPDIR/does-not-exist omarchy-nix-remove >/dev/null 2>&1; then
       fail "remove picker must fail on invalid explicit"
     fi
+    cmp -s "$TMPDIR/cand-before-remove.json" "$HOME/omarchy-nix/omarchy-packages.json" ||
+      fail "remove picker modified candidate checkout!"
     if OMARCHY_NIX_FLAKE=$TMPDIR/does-not-exist omarchy-update-system-pkgs >up.txt 2>&1; then
       fail "update must fail on invalid explicit"
     fi
