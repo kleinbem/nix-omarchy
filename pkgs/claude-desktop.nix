@@ -34,6 +34,7 @@
   gtk3,
   libcap_ng,
   libdrm,
+  libgbm,
   libglvnd,
   libsecret,
   libseccomp,
@@ -86,6 +87,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     gtk3
     libcap_ng
     libdrm
+    libgbm
     libglvnd
     libsecret
     libseccomp

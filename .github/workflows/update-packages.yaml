@@ -91,6 +91,7 @@ jobs:
           app-id: ${{ secrets.APP_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
           permission-contents: write
+          permission-issues: write
           permission-pull-requests: write
 
       # Commits through createCommitOnBranch so GitHub signs the commit;
@@ -143,6 +144,7 @@ jobs:
           if [[ $open != 0 ]]; then
             gh pr edit "$branch" -R "$REPO" --title "$TITLE" --body "$body"
           else
+            gh label create automated -R "$REPO" --color 0e8a16 --description "Automated package update" >/dev/null 2>&1 || true
             gh pr create -R "$REPO" --title "$TITLE" --body "$body" \
               --head "$branch" --base main --label automated
           fi
