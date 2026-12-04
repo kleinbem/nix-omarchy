@@ -98,9 +98,16 @@ let
         # the session id (field 6 of /proc/<pid>/stat), to prove the
         # refresh is detached from the caller's terminal session
         read -r -a stat </proc/$$/stat
-        printf '%s\n' "''${stat[5]}" >"$NIX_STUB_SLOW_MARKER"
+        printf '%s\n' "''${stat[5]}" >"$NIX_STUB_SLOW_MARKER.tmp"
+        mv -f "$NIX_STUB_SLOW_MARKER.tmp" "$NIX_STUB_SLOW_MARKER"
       fi
-      sleep 5
+      if [[ -n ''${NIX_STUB_RELEASE:-} ]]; then
+        while [[ ! -e $NIX_STUB_RELEASE ]]; do
+          sleep 0.05
+        done
+      else
+        sleep 5
+      fi
     fi
     exit 0
   '';
@@ -148,9 +155,15 @@ pkgs.runCommand "omarchy-nix-transactions-check"
     for round in $(seq 1 30); do
       new_flake "a$round"
       ids=()
+      pids=()
       for i in $(seq 0 19); do ids+=("cpkg$round-$i"); done
-      for id in "''${ids[@]}"; do omarchy-nix-add "$id" >/dev/null 2>&1 & done
-      wait
+      for id in "''${ids[@]}"; do
+        omarchy-nix-add "$id" >/dev/null 2>&1 &
+        pids+=($!)
+      done
+      for pid in "''${pids[@]}"; do
+        wait "$pid" || fail "case a round $round: worker pid $pid exited nonzero"
+      done
       expect=$(printf '%s\n' "''${ids[@]}" | jq -R . | jq -sc 'unique')
       [[ $(json_pkgs) == "$expect" ]] || fail "case a round $round: union mismatch: $(json_pkgs)"
       [[ $(json_feats) == '[]' ]] || fail "case a round $round: unexpected features"
@@ -165,8 +178,11 @@ pkgs.runCommand "omarchy-nix-transactions-check"
       new_flake "b$round"
       printf '{"packages":["firefox"],"features":[]}\n' >"$OMARCHY_NIX_FLAKE/omarchy-packages.json"
       omarchy-nix-add install.gaming.steam >/dev/null 2>&1 &
+      p_add=$!
       omarchy-nix-remove firefox >/dev/null 2>&1 &
-      wait
+      p_rm=$!
+      wait "$p_add" || fail "case b round $round: add exited nonzero"
+      wait "$p_rm" || fail "case b round $round: remove exited nonzero"
       jq -e . "$OMARCHY_NIX_FLAKE/omarchy-packages.json" >/dev/null || fail "case b round $round: invalid json"
       [[ $(json_feats) == '["steam"]' ]] || fail "case b round $round: steam feature lost"
       [[ $(json_pkgs) == '[]' ]] || fail "case b round $round: firefox not removed"
@@ -271,26 +287,31 @@ pkgs.runCommand "omarchy-nix-transactions-check"
     # --- (j) background index refresh never holds the lock ----------
     new_flake j
     slow_marker=$TMPDIR/search-started
-    rm -f "$slow_marker"
-    NIX_STUB_SLOW=1 NIX_STUB_SLOW_MARKER="$slow_marker" \
+    slow_release=$TMPDIR/search-release
+    rm -f "$slow_marker" "$slow_release"
+    NIX_STUB_SLOW=1 NIX_STUB_SLOW_MARKER="$slow_marker" NIX_STUB_RELEASE="$slow_release" \
       omarchy-nix-add install.browser.firefox >/dev/null
-    for attempt in $(seq 1 100); do
-      [[ -e $slow_marker ]] && break
-      sleep 0.05
-    done
-    [[ -e $slow_marker ]] || fail "case j: slow background refresh did not start"
-    exec 8<"$OMARCHY_NIX_FLAKE"
-    flock -w 3 8 ||
-      fail "case j: background index refresh still holds the transaction lock"
-    exec 8<&-
-    # its own session: closing the floating terminal (SIGHUP to the
-    # terminal's session) must not kill the refresh
     for attempt in $(seq 1 100); do
       [[ -s $slow_marker ]] && break
       sleep 0.05
     done
+    if [[ ! -s $slow_marker ]]; then
+      : >"$slow_release"
+      fail "case j: slow background refresh did not publish a non-empty session marker"
+    fi
+    exec 8<"$OMARCHY_NIX_FLAKE"
+    if ! flock -w 3 8; then
+      exec 8<&-
+      : >"$slow_release"
+      fail "case j: background index refresh still holds the transaction lock"
+    fi
+    exec 8<&-
+    # its own session: closing the floating terminal (SIGHUP to the
+    # terminal's session) must not kill the refresh
     read -r -a own_stat </proc/$$/stat
-    [[ $(cat "$slow_marker") != "''${own_stat[5]}" ]] ||
+    slow_sid=$(cat "$slow_marker")
+    : >"$slow_release"
+    [[ -n $slow_sid && $slow_sid != "''${own_stat[5]}" ]] ||
       fail "case j: the background refresh runs in the caller's session"
     echo "case j (no lock leak to background, detached session) OK"
 
@@ -404,8 +425,13 @@ pkgs.runCommand "omarchy-nix-transactions-check"
       chmod 755 "$OMARCHY_NIX_FLAKE"
       fail "case n: rollback did not start"
     }
-    [[ ! -e $serial_root/entered-rollback-second ]] ||
+    [[ ! -e $serial_root/entered-rollback-second ]] || {
+      : >"$serial_root/rollback-release"
+      wait "$first_pid" 2>/dev/null || true
+      wait "$second_pid" 2>/dev/null || true
+      chmod 755 "$OMARCHY_NIX_FLAKE"
       fail "case n: second rebuild entered during rollback"
+    }
     : >"$serial_root/rollback-release"
     if wait "$first_pid"; then
       chmod 755 "$OMARCHY_NIX_FLAKE"
@@ -610,9 +636,15 @@ pkgs.runCommand "omarchy-nix-transactions-check"
       fail "case o: option remove touched packages"
 
     # failed rebuild rolls the options pair back as a unit
+    cp "$OMARCHY_NIX_FLAKE/omarchy-options.json" "$TMPDIR/o-pre-options.json"
+    cp "$OMARCHY_NIX_FLAKE/omarchy-options.nix" "$TMPDIR/o-pre-options.nix"
     if FAKE_REBUILD_RC=1 omarchy-nix-add opt:virtualisation.docker.enable=true >/dev/null 2>&1; then
       fail "case o: failing rebuild must exit non-zero"
     fi
+    cmp -s "$TMPDIR/o-pre-options.json" "$OMARCHY_NIX_FLAKE/omarchy-options.json" ||
+      fail "case o: failed rebuild did not restore omarchy-options.json"
+    cmp -s "$TMPDIR/o-pre-options.nix" "$OMARCHY_NIX_FLAKE/omarchy-options.nix" ||
+      fail "case o: failed rebuild did not restore omarchy-options.nix"
     jq -e 'has("virtualisation.docker.enable") | not' \
       "$OMARCHY_NIX_FLAKE/omarchy-options.json" >/dev/null ||
       fail "case o: failed rebuild left the new option behind"

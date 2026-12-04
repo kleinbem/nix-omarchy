@@ -89,7 +89,7 @@ pkgs.runCommand "omarchy-runtime-check" { nativeBuildInputs = [ pkgs.jq ]; } ''
     grep -v '^[[:space:]]*#' "$1" >scan.txt || true
     for g in $(printf '%s\n' "''${!pat[@]}" | sort); do
       if [[ -n ''${excl[$g]:-} ]]; then
-        grep -E -- "''${pat[$g]}" scan.txt | grep -vqE -- "''${excl[$g]}" && hits="$hits $g"
+        grep -oE -- "''${pat[$g]}[^;&|]*" scan.txt | grep -vqE -- "''${excl[$g]}" && hits="$hits $g"
       else
         grep -Eq -- "''${pat[$g]}" scan.txt && hits="$hits $g"
       fi
@@ -147,7 +147,9 @@ pkgs.runCommand "omarchy-runtime-check" { nativeBuildInputs = [ pkgs.jq ]; } ''
   pkg-helpers AUR_HELPER=paru
   systemctl-system sudo systemctl --now enable sshd
   systemctl-system sudo systemctl -q enable ufw.service
+  systemctl-system sudo systemctl enable sshd; systemctl --user restart pipewire
   !systemctl-system systemctl --user --now enable owed.service
+  !systemctl-system systemctl enable --user foo.service
   systemctl-user systemctl --user --now enable owed.service
   systemctl-restart sudo systemctl restart systemd-timesyncd
   snapper sudo snapper -c root create -d pre-update

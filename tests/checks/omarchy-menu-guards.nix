@@ -58,19 +58,23 @@ pkgs.runCommand "omarchy-menu-guards-check"
     node gen-guard-script.js > guard.sh
     [ -s guard.sh ] || fail "empty guard script"
 
+    check_results() {
+      local file=$1 label=$2
+      grep -qx 'install.development.rust:d:1' "$file" ||
+        fail "$label: rust reported not installed (menu would offer it again)"
+      grep -qx 'install.browser.firefox:d:1' "$file" ||
+        fail "$label: firefox reported not installed"
+      grep -qx 'install.browser.brave:d:0' "$file" ||
+        fail "$label: brave wrongly reported installed"
+      grep -qx 'remove.development.rust:w:1' "$file" ||
+        fail "$label: remove-rust row not visible despite rust installed"
+    }
+
     # A nonzero batch makes the shell drop ALL guard results, so
     # the exit status is part of the contract.
     bash guard.sh > results.txt ||
       fail "guard batch exited nonzero (shell would discard every result)"
-
-    grep -qx 'install.development.rust:d:1' results.txt ||
-      fail "rust reported not installed (menu would offer it again)"
-    grep -qx 'install.browser.firefox:d:1' results.txt ||
-      fail "firefox reported not installed"
-    grep -qx 'install.browser.brave:d:0' results.txt ||
-      fail "brave wrongly reported installed"
-    grep -qx 'remove.development.rust:w:1' results.txt ||
-      fail "remove-rust row not visible despite rust installed"
+    check_results results.txt "default"
 
     # Login-shell hardening: production runs the batch via
     # `bash -lc`, so a user profile flipping shell options must
@@ -78,8 +82,7 @@ pkgs.runCommand "omarchy-menu-guards-check"
     # batch shell instead of relying on sandbox /etc/profile.
     bash -euo pipefail -c "$(cat guard.sh)" > results-strict.txt ||
       fail "guard batch died under errexit/nounset"
-    grep -qx 'install.development.rust:d:1' results-strict.txt ||
-      fail "strict-flags run lost results"
+    check_results results-strict.txt "strict-flags"
 
     # Batch-level flake resolution: without an explicit
     # OMARCHY_NIX_FLAKE the prelude resolves the consumer flake
