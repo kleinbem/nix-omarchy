@@ -9,17 +9,17 @@
   stdenv,
   linuxHeaders,
   fetchFromGitHub,
+  nix-update-script,
 }:
 
-stdenv.mkDerivation (_finalAttrs: {
+stdenv.mkDerivation (finalAttrs: {
   pname = "asdcontrol";
   version = "0.6.0";
 
   src = fetchFromGitHub {
     owner = "omakasui";
     repo = "asdcontrol";
-    # v0.6.0 tag (== default-branch HEAD at time of pinning).
-    rev = "46fe08bf8251f37799c2833b0b194245530531a2";
+    tag = "v${finalAttrs.version}";
     hash = "sha256-kxzkZeoUZu3dUp/E95h5e8R/BMLakyIgoSug2j0jOR4=";
   };
 
@@ -40,6 +40,8 @@ stdenv.mkDerivation (_finalAttrs: {
     install -Dm755 asdcontrol $out/bin/asdcontrol
     runHook postInstall
   '';
+
+  passthru.updateScript = nix-update-script { };
 
   meta = {
     description = "Apple Studio Display / Pro Display XDR brightness control for Linux";
