@@ -111,7 +111,8 @@
     # stronger than pgrep (the daemon registered its IPC, not just a live
     # process). If it crashed on a QML/API mismatch this would be empty.
     machine.wait_until_succeeds(
-        "su - demo -c 'quickshell list 2>/dev/null | grep -q .'",
+        "su - demo -c 'quickshell list --all --json 2>/dev/null"
+        " | jq -e \"any(.[]; .config_path? | strings | endswith(\\\"/share/omarchy/shell/shell.qml\\\"))\"'",
         timeout=60,
     )
 

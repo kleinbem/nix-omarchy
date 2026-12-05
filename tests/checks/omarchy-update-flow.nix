@@ -105,7 +105,7 @@ pkgs.runCommand "omarchy-update-flow-check" { } ''
   if src_root "$root" "$TMPDIR/copied-update"; then
     fail "an entrypoint outside the root was accepted"
   fi
-  if src_root "relative/omarchy" "$root/bin/omarchy-update"; then
+  if (cd / && src_root "''${root#/}" "$root/bin/omarchy-update"); then
     fail "a relative OMARCHY_PATH was accepted"
   fi
   echo "source root OK"
