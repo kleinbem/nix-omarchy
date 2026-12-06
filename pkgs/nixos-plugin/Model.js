@@ -123,3 +123,11 @@ function isUnreadSuccess(status) {
     && lr.finishedEpochMs > 0
     && lr.finishedEpochMs > (Number(status.acknowledgedEpochMs) || 0)
 }
+
+function isUnreadFailure(status) {
+  if (!status || !status.lastRun) return false
+  var lr = status.lastRun
+  return lr.state === "failed"
+    && lr.finishedEpochMs > 0
+    && lr.finishedEpochMs > (Number(status.acknowledgedEpochMs) || 0)
+}

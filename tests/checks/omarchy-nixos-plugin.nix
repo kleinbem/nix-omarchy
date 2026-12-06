@@ -119,6 +119,11 @@ pkgs.runCommand "omarchy-nixos-plugin-check"
     if (!ctx.isUnreadSuccess(st)) throw new Error("expected unread success");
     st.acknowledgedEpochMs = 200;
     if (ctx.isUnreadSuccess(st)) throw new Error("expected acknowledged success to clear");
+    st.lastRun.state = "failed";
+    st.lastRun.finishedEpochMs = 300;
+    if (!ctx.isUnreadFailure(st)) throw new Error("expected unread failure");
+    st.acknowledgedEpochMs = 300;
+    if (ctx.isUnreadFailure(st)) throw new Error("expected acknowledged failure to clear");
     JS
 
     # 3. omarchy-nixos status --json against synthetic system links.

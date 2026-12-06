@@ -159,12 +159,15 @@ Item {
 
       Keys.onEscapePressed: root.dismiss()
       Keys.onPressed: function(event) {
-        if (event.modifiers !== Qt.NoModifier) return
-        if (event.key === Qt.Key_A) { event.accepted = true; root.runAction("apply", false) }
-        else if (event.key === Qt.Key_U) { event.accepted = true; root.runAction("update", false) }
+        var ctrl = event.modifiers === Qt.ControlModifier
+        if (event.modifiers !== Qt.NoModifier && !ctrl) return
+        // Require Ctrl for system-mutating actions so stray typing never starts a switch or rollback.
+        if (ctrl && event.key === Qt.Key_A) { event.accepted = true; root.runAction("apply", false) }
+        else if (ctrl && event.key === Qt.Key_U) { event.accepted = true; root.runAction("update", false) }
+        else if (ctrl && event.key === Qt.Key_B) { event.accepted = true; root.runAction("rollback", false) }
+        else if (ctrl) return
         else if (event.key === Qt.Key_P) { event.accepted = true; root.runAction("open-packages", false) }
-        else if (event.key === Qt.Key_E) { event.accepted = true; root.runAction("edit-config", false) }
-        else if (event.key === Qt.Key_B) { event.accepted = true; root.runAction("rollback", false) }
+        else if (event.key === Qt.Key_E && root.statusData.flakeDir !== "") { event.accepted = true; root.runAction("edit-config", false) }
         else if (event.key === Qt.Key_L && root.logText !== "") { event.accepted = true; root.runAction("open-log", false) }
         else if (event.key === Qt.Key_R) { event.accepted = true; root.refresh() }
       }

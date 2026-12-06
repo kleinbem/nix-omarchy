@@ -27,7 +27,7 @@
   "panel.gen.booted": "booted",
   "panel.gen.nextBoot": "next boot",
   "panel.gen.empty": "No system generations found",
-  "panel.keysHint": "a apply · u update · p packages · e edit · b rollback · r refresh · esc close",
+  "panel.keysHint": "ctrl+a apply · ctrl+u update · ctrl+b rollback · p packages · e edit · r refresh · esc close",
   "bar.tooltip.deploying": "NixOS · build in progress",
   "bar.tooltip.failed": "NixOS · last %1 failed",
   "bar.tooltip.reboot": "NixOS · reboot pending",

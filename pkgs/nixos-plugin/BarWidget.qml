@@ -19,6 +19,7 @@ BarWidget {
   property int currentGeneration: 0
   property string nixosVersion: ""
   property bool unreadSuccess: false
+  property bool unreadFailure: false
   property bool refreshQueued: false
 
   readonly property bool showGeneration: setting("showGeneration", false) === true
@@ -48,11 +49,12 @@ BarWidget {
     currentGeneration = st.currentGeneration
     nixosVersion = st.nixosVersion
     unreadSuccess = Model.isUnreadSuccess(st)
+    unreadFailure = Model.isUnreadFailure(st)
   }
 
   readonly property string computedTooltip: {
     if (deploying) return strings.t("bar.tooltip.deploying")
-    if (runState === "failed") return Model.plainSafe(strings.t("bar.tooltip.failed").arg(lastAction))
+    if (unreadFailure) return Model.plainSafe(strings.t("bar.tooltip.failed").arg(lastAction))
     if (rebootRequired) return strings.t("bar.tooltip.reboot")
     if (unreadSuccess && currentGeneration > 0)
       return Model.plainSafe(strings.t("bar.tooltip.unread").arg(lastAction).arg(Commons.I18n.formatNumber(currentGeneration)))
@@ -121,8 +123,8 @@ BarWidget {
     text: Model.plainSafe(root.labelText, 32)
     centerFigures: root.showGeneration && root.currentGeneration > 0
     tooltipText: root.computedTooltip
-    active: root.rebootRequired || root.runState === "failed" || root.deploying || root.unreadSuccess
-    activeColor: root.runState === "failed"
+    active: root.rebootRequired || root.unreadFailure || root.deploying || root.unreadSuccess
+    activeColor: root.unreadFailure
       ? Commons.Color.urgent
       : (root.rebootRequired ? Commons.Color.warning : Commons.Color.accent)
     onPressed: function(mouseButton) {
