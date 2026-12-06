@@ -46,13 +46,6 @@ The `plymouth-omarchy-theme` derivation. Always set by the flake's
 `nixosModules.default`; the module only uses it (`boot.plymouth`) while
 `omarchy.plymouth.enable` is true, so it is not built otherwise.
 
-### `omarchy.sddmPackage` *(nullOr package, default `null`, injected by the flake)*
-
-The `sddm-omarchy-theme` derivation (login theme + Hyprland greeter config).
-Always set by the flake's `nixosModules.default`; the module only installs
-and wires it while `omarchy.sddm.theme` is true and SDDM is the display
-manager (`services.displayManager.sddm.enable`).
-
 ### `omarchy.appPackages` *(listOf package, default `[]`, injected by the flake)*
 
 Upstream-owned Omarchy packages packaged by this flake because they are
@@ -419,50 +412,29 @@ initrd to display-manager). Sets `boot.plymouth.theme` to `"omarchy"` and
 adds the vendored theme package. Disable to keep the host's existing boot
 splash.
 
-### `omarchy.sddm.theme` *(bool, default `true`)*
-
-Apply the Omarchy SDDM login theme and Hyprland greeter config. Sets
-`services.displayManager.sddm.theme` to `"omarchy"`, installs the theme
-package, and points the Wayland greeter at Hyprland with the vendored
-greeter Lua config (`services.displayManager.sddm.wayland.compositorCommand`,
-`mkDefault`, so your own command or `sddm.settings.Wayland.CompositorCommand`
-wins). Only effective while SDDM is the display manager
-(`services.displayManager.sddm.enable`, which the module turns on with
-`mkDefault`); with another display manager nothing SDDM-related is added.
-Disable to keep the host's existing SDDM theme.
-
 ## Login UX
 
 ### `omarchy.autologin.user` *(nullOr str, default `null`)*
 
-Username to auto-login at the SDDM greeter into the Hyprland (uwsm) session.
-`null` (default) keeps the SDDM password prompt. The module wires the NixOS
+Username to auto-login at boot into the Hyprland (`uwsm`) session.
+`null` (default) keeps the `greetd` login screen (`default/splash/greeter`).
+When `services.greetd.enable` is true (the module default), setting this
+configures `services.greetd.settings.initial_session` to launch
+`default/splash/login-session` for that user. When another display manager
+is used instead, the module falls back to
 `services.displayManager.autoLogin.{enable,user}` + `defaultSession =
-"hyprland-uwsm"` (`mkDefault`) + `sddm.autoLogin.relogin = true`
-(`mkDefault`) from this one knob. `relogin = true` mirrors upstream: after
-logging out you are signed straight back in, so the greeter is unreachable
-for switching users; set `services.displayManager.sddm.autoLogin.relogin =
-false` to land on the greeter after logout instead.
-
-Without autologin the greeter still preselects the uwsm session: the module
-sets `services.displayManager.defaultSession = "hyprland-uwsm"` at a
-priority just below `mkDefault`, so a desktop module's own default (Plasma
-6 sets `"plasma"`) or your own value wins. The vendored theme's
-"prefer the uwsm session" logic does not fire under SDDM (its session model
-answers no display-name role), so without this the greeter would fall back
-to whichever session file sorts first.
+"hyprland-uwsm"`.
 
 **LUKS single-password flow:** on an encrypted (LUKS) install, the user
-already typed a passphrase to unlock the root disk at boot, so a second SDDM
-prompt is redundant friction. Set `omarchy.autologin.user` there to mirror
-upstream omarchy's single-password Arch UX: unlock the disk at boot, land
-directly on the desktop. The user must exist and be PAM-permitted for
-`sddm-autologin` (which NixOS enables when `autoLogin.enable` is set).
+already typed a passphrase to unlock the root disk at boot, so a second
+login prompt is redundant friction. Set `omarchy.autologin.user` there to
+mirror upstream omarchy's single-password Arch UX: unlock the disk at boot,
+land directly on the desktop.
 
-Note: this option only controls SDDM autologin; it does NOT configure LUKS
-itself. LUKS partitioning/unlocking is the user's bootstrap decision (their
-`hardware-configuration.nix` + `boot.initrd.luks`); this just makes the
-combination sensible when they did encrypt.
+Note: this option only controls login-manager autologin; it does NOT
+configure LUKS itself. LUKS partitioning/unlocking is the user's bootstrap
+decision (their `hardware-configuration.nix` + `boot.initrd.luks`); this
+just makes the combination sensible when they did encrypt.
 
 ```nix
 # On a LUKS install, after the user typed the disk passphrase at boot:

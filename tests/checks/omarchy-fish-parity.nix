@@ -23,7 +23,14 @@ let
   # The fork pin (PR omacom/omarchy-fish#7) carries the rest
   # of the Quattro helper set: a/c/cx/cy agent shortcuts, the
   # herdr family, and the ssh reconnect wrappers.
-  expectedMissing = [ ".." ];
+  #   v4.6.0 additions awaiting omarchy-fish parity:
+  #     _herdr_tab_name, _herdr_tab_rename, ca
+  expectedMissing = [
+    ".."
+    "_herdr_tab_name"
+    "_herdr_tab_rename"
+    "ca"
+  ];
 in
 pkgs.runCommand "omarchy-fish-parity-check" { } ''
   set -euo pipefail

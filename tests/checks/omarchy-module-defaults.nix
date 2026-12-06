@@ -74,10 +74,17 @@ let
     );
   };
 
-  sddmTheme = c: {
-    package = builtins.any (p: (p.pname or "") == "sddm-omarchy-theme") c.environment.systemPackages;
-    linked = builtins.elem "/share/sddm" c.environment.pathsToLink;
-    theme = c.services.displayManager.sddm.theme;
+  greetd = c: {
+    enable = c.services.greetd.enable;
+    user =
+      if c.services.greetd.enable then c.services.greetd.settings.default_session.user or null else null;
+    hasGreeter =
+      if c.services.greetd.enable then
+        lib.hasSuffix "/share/omarchy/default/splash/greeter" (
+          c.services.greetd.settings.default_session.command or ""
+        )
+      else
+        false;
   };
 
   # nixpkgs' flake module adds "nixpkgs=flake:nixpkgs" (+ channels) at
@@ -134,20 +141,20 @@ assert expect "plymouth default" (plymouth minimal) {
 assert expect "plymouth disabled" (
   (mkConfig { omarchy.plymouth.enable = false; }).boot.plymouth.theme != "omarchy"
 ) true;
-assert expect "sddm theme with SDDM" (sddmTheme demo.config) {
-  package = true;
-  linked = true;
-  theme = "omarchy";
+assert expect "greetd default" (greetd demo.config) {
+  enable = true;
+  user = "greeter";
+  hasGreeter = true;
 };
-assert expect "sddm theme with another display manager"
-  (sddmTheme (ext {
-    services.displayManager.sddm.enable = false;
+assert expect "greetd with another display manager"
+  (greetd (ext {
+    services.greetd.enable = false;
     services.displayManager.gdm.enable = true;
   }))
   {
-    package = false;
-    linked = false;
-    theme = "";
+    enable = false;
+    user = null;
+    hasGreeter = false;
   };
 assert expect "theme default reaches the HM render" (rendersTheme "ethereal" demo.config) true;
 assert expect "theme override reaches the HM render" (rendersTheme "nord" (ext {

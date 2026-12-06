@@ -1,22 +1,22 @@
-Commons/InputDevices.qml: Process watcher: command: ["bash", "-c", "dirs=(\"$2\"); for dir in \"$1\" \"$3\"; do [[ -d $dir ]] && dirs+=(\"$dir\"); done; " + "exec inotifywait -m -q -e create,delete,delete_self,moved_to --format '%w|%e|%f' \"${dirs[@]}\"", "input-devices", root.inputDir, root.devDir, root.udevDir]
+Commons/InputDevices.qml: Process watcher: command: ["setpriv", "--pdeathsig", "TERM", "bash", "-c", "for p in /proc/[0-9]*; do " + "pid=${p#/proc/}; " + "[[ -r $p/cmdline && -r $p/stat ]] || continue; " + "mapfile -d '' args < \"$p/cmdline\" 2>/dev/null || continue; " + "[[ ${args[0]##*/} == \"inotifywait\" && ${args[4]:-} == \"create,delete,delete_self,moved_to\" && ${args[7]:-} == \"$2\" ]] || continue; " + "read -r stat < \"$p/stat\" 2>/dev/null || continue; " + "rest=${stat##*\\) }; read -r _ ppid _ <<< \"$rest\"; " + "[[ $ppid =~ ^[0-9]+$ ]] || continue; " + "read -r comm < \"/proc/$ppid/comm\" 2>/dev/null || comm=\"\"; " + "[[ $comm == \"quickshell\" || $comm == \"qs\" ]] || kill \"$pid\" 2>/dev/null || true; " + "done; " + "dirs=(\"$2\"); for dir in \"$1\" \"$3\"; do [[ -d $dir ]] && dirs+=(\"$dir\"); done; " + "exec inotifywait -m -q -e create,delete,delete_self,moved_to --format '%w|%e|%f' \"${dirs[@]}\"", "input-devices", root.inputDir, root.devDir, root.udevDir]
+Commons/InputMethodState.qml: Process ownerWatch: command: [ "setpriv", "--pdeathsig", "TERM", "dbus-monitor", "--session", "type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',member='NameOwnerChanged',arg0='org.fcitx.Fcitx5'" ]
+Commons/InputMethodState.qml: Process resolveProfile: command: [ "bash", "-c", 'pid=$(busctl --user --timeout=1s call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus GetConnectionUnixProcessID s org.fcitx.Fcitx5 2>/dev/null | awk "{print \\$2}")\n' + 'home=$HOME\n' + 'fcitx_home=${FCITX_CONFIG_HOME:-}\n' + 'xdg_home=${XDG_CONFIG_HOME:-}\n' + 'if [[ $pid =~ ^[0-9]+$ && -r /proc/$pid/environ ]]; then\n' + ' fcitx_home=""\n' + ' xdg_home=""\n' + ' while IFS= read -r -d "" entry; do\n' + ' case $entry in\n' + ' HOME=*) home=${entry#HOME=} ;;\n' + ' FCITX_CONFIG_HOME=*) fcitx_home=${entry#FCITX_CONFIG_HOME=} ;;\n' + ' XDG_CONFIG_HOME=*) xdg_home=${entry#XDG_CONFIG_HOME=} ;;\n' + ' esac\n' + ' done <"/proc/$pid/environ"\n' + 'fi\n' + 'if [[ -n $fcitx_home ]]; then\n' + ' [[ $fcitx_home == /* ]] || fcitx_home="$home/$fcitx_home"\n' + ' profile="$fcitx_home/profile"\n' + 'else\n' + ' if [[ -n $xdg_home ]]; then\n' + ' [[ $xdg_home == /* ]] || xdg_home="$home/$xdg_home"\n' + ' else\n' + ' xdg_home="$home/.config"\n' + ' fi\n' + ' profile="$xdg_home/fcitx5/profile"\n' + 'fi\n' + 'readlink -f "$profile" 2>/dev/null || printf "%s\\n" "$profile"\n' ]
 Commons/InputMethodState.qml: Process watcher: command: [Quickshell.env("OMARCHY_PATH") + "/bin/omarchy-input-method-indicator", Quickshell.env("OMARCHY_PATH") + "/default/input-methods/indicator.py"]
-Commons/Style.qml: Process animationsProc: command: ["hyprctl", "-j", "getoption", "animations:enabled"]
 Commons/Style.qml: Process fcMatchProc: command: ["fc-match", "-f", "%{family[0]}", "monospace"]
-Commons/Style.qml: Process gapsOutProc: command: ["hyprctl", "-j", "getoption", "general:gaps_out"]
-Commons/Style.qml: Process hyprctlProc: command: ["hyprctl", "-j", "getoption", "decoration:rounding"]
-Commons/UntypedInput.qml: Process events: command: ["pactl", "subscribe"]
+Commons/Style.qml: Process hyprctlProc: command: ["hyprctl", "-j", "--batch", "getoption decoration:rounding ; getoption general:gaps_out ; getoption animations:enabled"]
+Commons/UntypedInput.qml: Process events: command: ["setpriv", "--pdeathsig", "TERM", "pactl", "subscribe"]
 Commons/UntypedInput.qml: Process reader: command: -
 Commons/UntypedInput.qml: Process writer: command: -
-Commons/Util.qml: Quickshell.execDetached(["bash", "-lc", 'exec "$@"', "bash"].concat(argv))
-Commons/Util.qml: Quickshell.execDetached(["bash", "-lc", command])
-Ui/MultiSelect.qml: Process optionsProcess: command: []
+Commons/Util.qml: Quickshell.execDetached(["env", "-u", "MALLOC_CONF", "bash", "-lc", 'exec "$@"', "bash"].concat(argv))
+Commons/Util.qml: Quickshell.execDetached(["env", "-u", "MALLOC_CONF", "bash", "-lc", command])
+Ui/MultiSelect.qml: Process proc: command: -
 plugins/agents/Main.qml: Process listProcess: command: ["find", root.usageDir, "-maxdepth", "1", "-name", "*.json", "-printf", "%f\n"]
 plugins/agents/Main.qml: Process syncMkdirProcess: command: -
 plugins/agents/Main.qml: Process syncScanProcess: command: -
 plugins/agents/Main.qml: Process updateProcess: command: -
 plugins/agents/Panel.qml: Process addProcess: command: -
 plugins/agents/Panel.qml: Process checkProcess: command: ["omarchy-agent-account-add", "--check"]
-plugins/background/Background.qml: Process bgSwitchProc: command: ["bash", "-c", "background=$(omarchy-theme-bg-switcher); [[ -n $background ]] && omarchy-theme-bg-set \"$background\""]
+plugins/agents/Panel.qml: Process selectDefault: command: -
 plugins/background/Background.qml: Process readlinkProc: command: ["readlink", "-f", root.currentBackgroundLink]
 plugins/background/Background.qml: Process recoverProc: command: [ "bash", "-c", 'target=$(readlink -f "$1"); if [[ -e $target ]]; then echo "$target"; else ' + 'find "$2" -maxdepth 1 -type f \\( -iname "*.jpg" -o -iname "*.jpeg" -o -iname "*.png" -o -iname "*.webp" \\) | sort | head -n 1; fi', "resolve", root.currentBackgroundLink, root.currentThemeBackgrounds ]
 plugins/background/Background.qml: Process sizeProbe: command: -
@@ -26,6 +26,7 @@ plugins/bar/Bar.qml: Process transparentForegroundProc: command: -
 plugins/bar/Bar.qml: Util.execDetached("omarchy-bar background cycle")
 plugins/bar/Bar.qml: Util.execDetached("omarchy-bar sync-glass")
 plugins/bar/Bar.qml: Util.execDetached(command)
+plugins/bar/indicators/PasswordlessLogin.qml: Process statusProc: command: ["omarchy-setup-security-passwordless-login", "--active"]
 plugins/bar/indicators/PasswordlessSudo.qml: Process disableProc: command: ["omarchy-sudo-passwordless", "--disable"]
 plugins/bar/indicators/PasswordlessSudo.qml: Process statusProc: command: ["omarchy-sudo-passwordless", "--active"]
 plugins/bar/indicators/Reminder.qml: Process jsonProc: command: ["omarchy-reminder", "show", "--json"]
@@ -38,8 +39,10 @@ plugins/bar/widgets/SystemUpdate.qml: Process updateProc: command: ["omarchy-upd
 plugins/bar/widgets/Workspaces.qml: Process modeProc: command: -
 plugins/clipboard/Clipboard.qml: Process currentProc: command: [root.captureScript]
 plugins/clipboard/Clipboard.qml: Process imageWatchProc: command: ["setpriv", "--pdeathsig", "TERM", "wl-paste", "--type", "image/png", "--watch", root.captureScript, "image/png"]
-plugins/clipboard/Clipboard.qml: Process initProc: command: ["pkill", "-f", "wl-paste .*--watch .*/shell/plugins/clipboard/capture\\.sh"]
+plugins/clipboard/Clipboard.qml: Process initProc: command: ["bash", "-c", "umask 077\n" + "file=$1; dir=$2; sweep=$3\n" + "mkdir -p -- \"$(dirname -- \"$file\")\" || true\n" + "if [[ -L $file ]]; then rm -f -- \"$file\"; fi\n" + "had_history=0\n" + "if [[ -f $file ]]; then chmod 600 -- \"$file\"; had_history=1; elif [[ ! -e $file ]]; then printf '[]\\n' >\"$file\"; fi\n" + "pkill -f 'wl-paste .*--watch .*/shell/plugins/clipboard/capture\\.sh' || true\n" + "if (( had_history )) && [[ -d $dir ]]; then \"$sweep\" \"$file\" \"$dir\" || true; fi\n", "omarchy-clipboard-init", root.historyPath, root.imageDir, root.sweepScript]
+plugins/clipboard/Clipboard.qml: Process persistProc: command: -
 plugins/clipboard/Clipboard.qml: Process textWatchProc: command: ["setpriv", "--pdeathsig", "TERM", "wl-paste", "--type", "text", "--watch", root.captureScript, "text"]
+plugins/clipboard/Clipboard.qml: Quickshell.execDetached([ "bash", "-c", "dir=$1; shift\n" + "[[ -d $dir ]] || exit 0\n" + "(\n" + " flock 9 || exit 0\n" + " while (( $# >= 2 )); do\n" + " path=$1; expected_inode=$2; shift 2\n" + " [[ -f $path && ! -L $path ]] || continue\n" + " if [[ -n $expected_inode && $(stat -c '%i' -- \"$path\" 2>/dev/null) == \"$expected_inode\" ]]; then\n" + " rm -f -- \"$path\"\n" + " fi\n" + " done\n" + ") 9>\"$dir/.lock\"\n", "omarchy-clipboard-prune", root.imageDir ].concat(args))
 plugins/clipboard/Clipboard.qml: Quickshell.execDetached([root.omarchyPath + "/bin/omarchy-clipboard-open", "--history-index", String(row.historyIndex)])
 plugins/clipboard/Clipboard.qml: Quickshell.execDetached([root.omarchyPath + "/bin/omarchy-clipboard-paste-file", "--copy-only", row.mime, row.path])
 plugins/clipboard/Clipboard.qml: Quickshell.execDetached([root.omarchyPath + "/bin/omarchy-clipboard-paste-file", row.mime, row.path])
@@ -47,12 +50,17 @@ plugins/clipboard/Clipboard.qml: Quickshell.execDetached([root.omarchyPath + "/b
 plugins/clipboard/Clipboard.qml: Quickshell.execDetached([root.omarchyPath + "/bin/omarchy-clipboard-paste-text", "--shift-insert", "--history-index", String(row.historyIndex)])
 plugins/dock/Dock.qml: Process modeProc: command: -
 plugins/dock/Dock.qml: Util.execDetached("omarchy-dock pinned " + pins.map(function(id) { return Util.shellQuote(id) }).join(" "))
+plugins/dock/Dock.qml: Util.execDetached("omarchy-dock sync-glass")
+plugins/dock/Dock.qml: Util.execDetached("omarchy-dock sync-glass")
 plugins/dock/Dock.qml: Util.execDetached("omarchy-dock unpin " + Util.shellQuote(key))
-plugins/dock/Dock.qml: Util.execDetached(command)
-plugins/dock/DockWindow.qml: Util.execDetached("omarchy-dock autohide " + (window.autohide ? "off" : "on"))
-plugins/dock/DockWindow.qml: Util.execDetached("omarchy-dock position " + modelData[0])
+plugins/dock/DockWindow.qml: Util.execDetached("omarchy-dock background " + modelData[0])
+plugins/dock/DockWindow.qml: Util.execDetached("omarchy-dock position " + edge)
+plugins/dock/DockWindow.qml: Util.execDetached("omarchy-dock visibility " + modelData[0])
+plugins/dock/DockWindow.qml: Util.execDetached(command)
 plugins/emojis/Emojis.qml: Quickshell.execDetached([root.omarchyPath + "/bin/omarchy-menu-emoji-insert", emoji])
 plugins/image-picker/ImagePicker.qml: Process applyProc: command: -
+plugins/image-picker/ImagePicker.qml: Process backgroundRowsProc: command: [root.omarchyPath + "/bin/omarchy-theme-bg-switcher", "--print-rows"]
+plugins/image-picker/ImagePicker.qml: Process currentBackgroundProc: command: ["readlink", "-f", root.stateHome + "/omarchy/current/background"]
 plugins/image-picker/ImagePicker.qml: Process deleteThemeProc: command: -
 plugins/image-picker/ImagePicker.qml: Process extraThemesProc: command: ["find", root.userThemesPath, "-mindepth", "1", "-maxdepth", "1", "-type", "d", "!", "-xtype", "l", "-printf", "%f\n"]
 plugins/image-picker/ImagePicker.qml: Process introPrepare: command: -
@@ -60,14 +68,21 @@ plugins/image-picker/ImagePicker.qml: Process loadImagesProc: command: -
 plugins/image-picker/ImagePicker.qml: Process releaseProc: command: -
 plugins/image-picker/ImagePicker.qml: Process stockThemesProc: command: ["find", root.omarchyPath + "/themes", "-mindepth", "1", "-maxdepth", "1", "-type", "d", "-printf", "%f\n"]
 plugins/image-picker/ImagePicker.qml: Process themeRowsProc: command: [root.omarchyPath + "/bin/omarchy-theme-switcher", "--print-rows"]
+plugins/image-picker/ImagePicker.qml: Util.execDetached("omarchy-notification-send \"$(omarchy-i18n theme.noBackground)\" -t 2000")
+plugins/image-picker/ImagePicker.qml: Util.execDetached("omarchy-notification-send \"$(omarchy-i18n theme.noBackground)\" -t 2000")
+plugins/local-models/Models.qml: Process localRefresh: command: ["omarchy-models", "refresh", "--quiet"]
+plugins/local-models/Models.qml: Process memoryProcess: command: ["omarchy-models", "memory", "--json"]
+plugins/local-models/Models.qml: Process networkRefresh: command: ["omarchy-models", "network", "--write"]
+plugins/local-models/Models.qml: Process pairProcess: command: -
+plugins/local-models/Models.qml: Process setupProcess: command: -
 plugins/lock/Service.qml: Process blankProcess: command: ["bash", "-c", "omarchy-brightness-keyboard off; omarchy-brightness-display off"]
 plugins/lock/Service.qml: Process fingerprintCheckProc: command: ["bash", "-c", "if [[ -f /etc/pam.d/omarchy-lock-fingerprint ]] && command -v fprintd-list >/dev/null 2>&1; then LC_ALL=C fprintd-list \"$USER\" 2>&1; else echo no; fi"]
-plugins/lock/Service.qml: Process monitorDpmsProcess: command: ["hyprctl", "monitors", "-j"]
 plugins/lock/Service.qml: Process posterProc: command: ["bash", Quickshell.env("OMARCHY_PATH") + "/shell/plugins/lock/poster.sh", sourcePath]
-plugins/lock/Service.qml: Process readlinkProc: command: ["bash", "-c", "path=$(readlink -f -- \"$1\") && printf '%s\\n%s\\n' \"$path\" \"$(stat -Lc %Y:%s -- \"$path\" 2>/dev/null)\"", "_", root.currentBackgroundLink]
+plugins/lock/Service.qml: Process readlinkProc: command: ["bash", "-c", "path=$(readlink -f -- \"$1\") && printf '%s\\n%s\\n' \"$path\" \"$(stat -Lc '%y:%s:%i' -- \"$path\" 2>/dev/null)\"", "_", root.currentBackgroundLink]
 plugins/lock/Service.qml: Process strandedLockCheckProc: command: ["bash", "-c", "omarchy-hyprland-session-lock-stranded \"$PPID\""]
 plugins/lock/Service.qml: Process wakeProcess: command: ["bash", "-c", "omarchy-system-wake"]
 plugins/menu/Menu.qml: Process guardProc: command: -
+plugins/menu/Menu.qml: Process keybindingsProc: command: -
 plugins/menu/Menu.qml: Process providerProc: command: -
 plugins/menu/Menu.qml: Process resultProc: command: -
 plugins/menu/Menu.qml: Process selectionProc: command: -
@@ -81,14 +96,17 @@ plugins/panels/audio/Panel.qml: Process volumeSinkProc: command: ["omarchy-audio
 plugins/panels/audio/Panel.qml: Quickshell.execDetached([ "omarchy-audio-input-set-default", String(node.id), String(node.name) ])
 plugins/panels/audio/Panel.qml: Quickshell.execDetached([ "omarchy-audio-output-set-default", String(node.id), String(node.name) ])
 plugins/panels/bluetooth/Panel.qml: Quickshell.execDetached([ "omarchy-audio-output-set-default", String(sink.id), String(sink.name) ])
-plugins/panels/bluetooth/Panel.qml: Quickshell.execDetached(["omarchy-bluetooth-power", adapter.enabled ? "off" : "on"])
+plugins/panels/bluetooth/Panel.qml: Quickshell.execDetached(["omarchy-bluetooth", adapter.enabled ? "off" : "on"])
 plugins/panels/bluetooth/Panel.qml: Quickshell.execDetached(deviceCommand("disconnect", device.address))
 plugins/panels/bluetooth/Panel.qml: Quickshell.execDetached(deviceCommand(action, device.address))
+plugins/panels/camera/Panel.qml: Process saveProc: command: -
+plugins/panels/camera/Panel.qml: Process statusProc: command: ["omarchy-camera", "status", "--json"]
+plugins/panels/camera/Panel.qml: Process watcherProc: command: ["omarchy-camera", "watch"]
 plugins/panels/disk-speedtest/Panel.qml: Process proc: command: ["omarchy-disk-speedtest"]
 plugins/panels/dropbox/Service.qml: Process controlProcess: command: []
 plugins/panels/dropbox/Service.qml: Process loginProcess: command: []
 plugins/panels/dropbox/Service.qml: Process statusProcess: command: []
-plugins/panels/dropbox/Service.qml: Quickshell.execDetached(["uwsm-app", "--", "nautilus", "--select", fileUri(String(file.path))])
+plugins/panels/dropbox/Service.qml: Quickshell.execDetached(["uwsm-app", "--", "folio", String(file.path)])
 plugins/panels/elsewhen/Globe.qml: Process zoneProc: command: -
 plugins/panels/elsewhen/Panel.qml: Process catalogProc: command: ["timedatectl", "list-timezones"]
 plugins/panels/elsewhen/Panel.qml: Process geoProc: command: -
@@ -98,22 +116,28 @@ plugins/panels/elsewhen/Panel.qml: Process probeProc: command: Model.probeComman
 plugins/panels/elsewhen/Panel.qml: Process searchProc: command: -
 plugins/panels/elsewhen/Panel.qml: Process timezoneProc: command: -
 plugins/panels/elsewhen/Panel.qml: Process weatherProc: command: -
+plugins/panels/fingerprint/Enrollment.qml: Process run: command: -
+plugins/panels/fingerprint/Enrollment.qml: Process statusProc: command: [root.helper, "status"]
+plugins/panels/fingerprint/Panel.qml: Quickshell.execDetached(["omarchy-launch-floating-terminal-with-presentation", "omarchy-setup-security-fingerprint --terminal"])
+plugins/panels/fingerprint/Panel.qml: Quickshell.execDetached(["setsid", "uwsm-app", "--", "xdg-terminal-exec", "--app-id=org.omarchy.terminal", "--title=Omarchy", "-e", "less", "+G", logPath])
 plugins/panels/monitor/Panel.qml: Process actionProc: command: -
 plugins/panels/monitor/Panel.qml: Process setBrightnessProc: command: -
 plugins/panels/monitor/Panel.qml: Process stateProc: command: ["omarchy-monitor-state"]
 plugins/panels/monitor/Panel.qml: Process textScaleProc: command: -
+plugins/panels/mv7plus/Panel.qml: Process ctlProc: command: -
 plugins/panels/network/Panel.qml: Process actionProc: command: -
 plugins/panels/network/Panel.qml: Process activeApSignalProc: command: ["nmcli", "-t", "-f", "IN-USE,SIGNAL", "device", "wifi", "list", "ifname", root.wifiDevice ? root.wifiDevice.name : "", "--rescan", "no"]
 plugins/panels/network/Panel.qml: Process bandProc: command: -
 plugins/panels/network/Panel.qml: Process detailsProc: command: ["omarchy-network-status", "--verbose"]
 plugins/panels/network/Panel.qml: Process dnsProc: command: -
-plugins/panels/network/Panel.qml: Process enterpriseConnect: command: -
+plugins/panels/network/Panel.qml: Process wifiAction: command: -
 plugins/panels/network/Panel.qml: Quickshell.execDetached(["bash", "-c", "printf %s " + Util.shellQuote(value) + " | wl-copy"])
 plugins/panels/network/Panel.qml: Quickshell.execDetached(["omarchy-network-captive-portal", Model.captivePortalUrl])
+plugins/panels/network/Panel.qml: Quickshell.execDetached(["omarchy-network-wifi", Networking.wifiEnabled ? "off" : "on"])
 plugins/panels/power/Panel.qml: Process actionProc: command: -
 plugins/panels/power/Panel.qml: Process batteryProc: command: ["omarchy-battery-status", "--shell"]
+plugins/panels/power/Panel.qml: Process limitProc: command: -
 plugins/panels/power/Panel.qml: Process profilesProc: command: ["omarchy-powerprofiles-list", "--active-state"]
-plugins/panels/power/Panel.qml: Process systemProc: command: ["omarchy-system-stats"]
 plugins/panels/speedtest/Panel.qml: Process speedTestProc: command: -
 plugins/panels/speedtest/Panel.qml: Process statusProc: command: ["omarchy-network-status"]
 plugins/panels/tailscale/Service.qml: Process accountsProcess: command: []
@@ -122,6 +146,7 @@ plugins/panels/tailscale/Service.qml: Process exitNodeProcess: command: []
 plugins/panels/tailscale/Service.qml: Process loginProcess: command: []
 plugins/panels/tailscale/Service.qml: Process mullvadExitNodesProcess: command: []
 plugins/panels/tailscale/Service.qml: Process operatorProcess: command: []
+plugins/panels/tailscale/Service.qml: Process renameProcess: command: []
 plugins/panels/tailscale/Service.qml: Process statusProcess: command: []
 plugins/panels/tailscale/Service.qml: Process switchProcess: command: []
 plugins/panels/tailscale/Service.qml: Process whichProcess: command: []
@@ -129,37 +154,46 @@ plugins/panels/tailscale/Service.qml: Quickshell.execDetached(["bash", "-c", "pr
 plugins/panels/tailscale/Service.qml: Quickshell.execDetached(["omarchy-launch-browser", url])
 plugins/panels/tailscale/Service.qml: Quickshell.execDetached(["omarchy-tailscale-send", target])
 plugins/panels/weather/Panel.qml: Process dailyForecastProc: command: -
-plugins/panels/weather/Panel.qml: Process forecastProc: command: ["curl", "-fsS", "--max-time", "10", "https://wttr.in/" + root.locationQuery + "?format=j1"]
+plugins/panels/weather/Panel.qml: Process forecastProc: command: ["curl", "-fsS", "--max-time", "10", "https://wttr.in/" + root.forecastRequestQuery + "?format=j1"]
 plugins/panels/weather/Panel.qml: Process geocodeProc: command: -
 plugins/panels/weather/Panel.qml: Process locationProc: command: ["curl", "-fsS", "--max-time", "4", "https://geo.omarchy.org/"]
 plugins/panels/weather/Panel.qml: Process locationSaveProc: command: -
 plugins/panels/wifiqr/Panel.qml: Process pwProc: command: -
 plugins/panels/wifiqr/Panel.qml: Process qrProc: command: -
+plugins/polkit/PolkitAgent.qml: Process driveUnlock: command: -
 plugins/polkit/PolkitAgent.qml: Process laptopClosedProc: command: ["bash", "-c", "omarchy-hw-laptop-closed && echo closed || echo open"]
+plugins/polkit/PolkitAgent.qml: Process requesterProc: command: -
 plugins/reminders/ReminderFlow.qml: Quickshell.execDetached([root.omarchyPath + "/bin/omarchy-notification-send", I18n.t("reminders.invalidTitle"), I18n.t("reminders.invalidBody")])
 plugins/reminders/ReminderFlow.qml: Quickshell.execDetached(args)
+plugins/services/battery/Service.qml: Process chargeLimitProcess: command: -
 plugins/services/battery/Service.qml: Process powerProfileProcess: command: -
 plugins/services/battery/Service.qml: Process powerProfileReadProcess: command: ["busctl", "--json=short", "get-property", "net.hadess.PowerProfiles", "/net/hadess/PowerProfiles", "net.hadess.PowerProfiles", "ActiveProfile"]
 plugins/services/battery/Service.qml: Process warningProcess: command: -
 plugins/services/idle/Service.qml: Process lockProcess: command: -
+plugins/services/idle/Service.qml: Process screensaverInhibitService: command: ["omarchy-screensaver-inhibit"]
 plugins/services/idle/Service.qml: Process screensaverProcess: command: -
+plugins/services/idle/Service.qml: Process screensaverStopProcess: command: ["pkill", "-f", "[/]usr/lib/omarchy-screensaver/omarchy-screensaver"]
 plugins/services/idle/Service.qml: Process stayAwakeStateProbe: command: ["bash", "-c", "mkdir -p \"$HOME/.local/state/omarchy/indicators\"; if [[ -f $HOME/.local/state/omarchy/indicators/stay-awake ]]; then echo yes; else echo no; fi"]
 plugins/services/idle/Service.qml: Process stayAwakeStateWriter: command: -
 plugins/services/idle/Service.qml: Process wakeProcess: command: -
 plugins/services/nightlight/Service.qml: Process applyProcess: command: -
 plugins/services/nightlight/Service.qml: Process statusProbe: command: ["hyprctl", "hyprsunset", "temperature"]
 plugins/services/remote-session/Service.qml: Process statusProbe: command: ["bash", Quickshell.env("OMARCHY_PATH") + "/shell/plugins/services/remote-session/probe.sh"]
-services/AppLibrary.qml: Process hiddenEntryScan: command: ["bash", "-c", root.hiddenEntryScanCommand()]
+plugins/services/remote-session/Service.qml: Quickshell.execDetached(["hyprctl", "eval", lua])
+services/AppLibrary.qml: Process -: command: -
+services/AppLibrary.qml: Process desktopEntryScan: command: ["bash", "-c", root.desktopEntryScanCommand()]
 services/AppLibrary.qml: Process iconIndexScan: command: ["bash", "-c", root.iconIndexScanCommand()]
-services/AppLibrary.qml: Quickshell.execDetached(["omarchy-shell", "osd", "close"])
-services/AppLibrary.qml: Quickshell.execDetached(["omarchy-shell", "osd", "show", JSON.stringify({ icon: "󱓞", message: root.launchOsdMessage, duration: 0 })])
-services/AppLibrary.qml: Util.execDetached("omarchy-launch-tui " + command.map(function(word) { return Util.shellQuote(word) }).join(" "))
-services/AppLibrary.qml: Util.execDetached("uwsm-app -- gtk-launch " + Util.shellQuote(id + ".desktop"))
-services/AppLibrary.qml: Util.execDetached(Util.shellQuote(root.omarchyPath + "/bin/omarchy-remove-launcher-entry") + " " + Util.shellQuote(id) + " " + Util.shellQuote(String(name || id)))
+services/AppLibrary.qml: Process versionScan: command: [root.omarchyPath + "/bin/omarchy-launch-versions"]
 services/BackgroundIntro.qml: Process frameStatus: command: ["owe", "render-status"]
 services/BackgroundIntro.qml: Process introProc: command: ["omarchy-theme-bg-boot-intro"]
 services/BackgroundIntro.qml: Process startupBackground: command: ["readlink", "-f", Quickshell.env("HOME") + "/.local/state/omarchy/current/background"]
-services/BackgroundIntro.qml: Quickshell.execDetached(["hyprctl", "eval", "if omarchy_startup_cursor_restore then omarchy_startup_cursor_restore() end"])
+services/BackgroundSwitch.qml: Process linkProc: command: -
+services/BackgroundSwitch.qml: Process playProc: command: -
+services/BackgroundSwitch.qml: Process reloadLock: command: ["flock", root.themeSetLock, "bash", "-c", 'echo locked; read -r go; [[ $go != reload ]] || exec omarchy-restart-hyprctl']
+services/BackgroundSwitch.qml: Process snapshotProc: command: -
+services/BackgroundSwitch.qml: Quickshell.execDetached(["omarchy-theme-bg-set", queuedPath])
+services/BackgroundSwitch.qml: Quickshell.execDetached(["rm", "-f", "--", file])
+services/BackgroundSwitch.qml: Quickshell.execDetached(["rm", "-f", "--", path])
 services/BrightnessKeys.qml: Process deviceProc: command: ["omarchy-hw-display"]
 services/BrightnessKeys.qml: Process setProc: command: -
 services/PluginRegistry.qml: Process -: command: -

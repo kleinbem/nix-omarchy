@@ -184,10 +184,27 @@ let
         for kind, tok in token_re.findall(action):
             (add_ids if kind == "add" else remove_ids).add(tok)
 
+    menu_id_aliases = {
+        "install.ai.claude": "install.ai.cli.claude",
+        "install.ai.claude-desktop": "install.ai.desktop.claude",
+        "install.ai.codex": "install.ai.cli.codex",
+        "install.ai.copilot": "install.ai.cli.copilot",
+        "install.ai.crush": "install.ai.cli.crush",
+        "install.ai.grok": "install.ai.cli.grok",
+        "install.ai.lm-studio": "install.ai.desktop.lm-studio",
+        "install.ai.ollama": "install.ai.cli.ollama",
+        "install.ai.omp": "install.ai.cli.oh-my-pi",
+        "install.ai.openclaw": "install.ai.desktop.openclaw",
+        "install.ai.opencode": "install.ai.cli.opencode",
+        "install.ai.t3-code": "install.ai.desktop.t3-code",
+    }
+    reverse_menu_aliases = {v: k for k, v in menu_id_aliases.items()}
+
     for cid in sorted(catalog_ids):
-        entry = menu.get(cid)
+        menu_id = menu_id_aliases.get(cid, cid)
+        entry = menu.get(menu_id)
         if not isinstance(entry, dict):
-            errors.append("menu jsonc is missing catalog entry: " + cid)
+            errors.append("menu jsonc is missing catalog entry: " + cid + " (menu id " + menu_id + ")")
             continue
         action = entry.get("action")
         if not isinstance(action, str):
@@ -195,7 +212,7 @@ let
             continue
         exact_tokens = [(tok, kind) for kind, tok in token_re.findall(action)]
         if (cid, "add") not in exact_tokens:
-            errors.append("menu entry " + cid + " is not rewired to an exact omarchy-nix-add token: " + action)
+            errors.append("menu entry " + menu_id + " is not rewired to an exact omarchy-nix-add token: " + action)
 
     # Per-entry binding for removes: entry "remove.<suffix>" must
     # itself invoke "omarchy-nix-remove install.<suffix>" (entries
@@ -213,7 +230,8 @@ let
         tokens = [(kind, tok) for kind, tok in token_re.findall(action)]
         if not tokens:
             continue
-        expected = "install." + entry_id[len("remove."):]
+        raw_expected = "install." + entry_id[len("remove."):]
+        expected = reverse_menu_aliases.get(raw_expected, raw_expected)
         if ("remove", expected) not in tokens:
             errors.append("remove entry " + entry_id + " is not rewired to omarchy-nix-remove " + expected + ": " + action)
 

@@ -144,6 +144,43 @@
     "update": {
       "status": "adapted",
       "note": "omarchy update keeps the UX shell; the core resolves the consumer flake (OMARCHY_NIX_FLAKE) and runs nix flake update + nixos-rebuild; transactions are locked/atomic with audit logs."
+    },
+    "agent": {
+      "status": "adapted",
+      "note": "Agent account switching/skills/instructions run at user level via NixOS agent-wrappers and omarchy-nix-add for missing CLIs."
+    },
+    "default": {
+      "status": "adapted",
+      "note": "Default browser/terminal/editor/agent settings write user state; agent CLIs are installed via omarchy-nix-add."
+    },
+    "device": {
+      "status": "preserved",
+      "note": "User-level device/hardware status probes."
+    },
+    "display": {
+      "status": "preserved",
+      "note": "Hyprland/Kanshi display queries and toggles."
+    },
+    "font": {
+      "status": "preserved",
+      "note": "Font selection writes user fontconfig/terminal configs and fires the font-set hook.",
+      "anchor": "omarchy font set"
+    },
+    "hyprland": {
+      "status": "preserved",
+      "note": "User-scope Hyprland workspace/window/monitor helpers."
+    },
+    "language": {
+      "status": "adapted",
+      "note": "Session language selection works at user scope; system locale generation is declarative via i18n.supportedLocales."
+    },
+    "powerprofiles": {
+      "status": "preserved",
+      "note": "Power profile switching via power-profiles-daemon."
+    },
+    "webapp": {
+      "status": "preserved",
+      "note": "Webapp launchers write user-local .desktop entries and icons."
     }
   }
 }

@@ -55,19 +55,6 @@
       '';
     };
 
-    # SDDM login theme + Hyprland greeter config package. Injected by the
-    # flake wrapper; null here keeps the pure module buildable.
-    sddmPackage = lib.mkOption {
-      type = lib.types.nullOr lib.types.package;
-      default = null;
-      description = ''
-        The sddm-omarchy-theme derivation ($out/share/sddm/themes/omarchy +
-        hyprland.lua greeter config). Set automatically by the flake's
-        nixosModules.default; used only while omarchy.sddm.theme is true
-        and SDDM is the display manager.
-      '';
-    };
-
     # Upstream-owned packages not available in nixpkgs, built under pkgs/
     # and injected by the flake wrapper (21: aether, asdcontrol, omacalc,
     # omacut, omawrite, omasnap, monologue, hype, owe, try, yaru-theme,
@@ -434,19 +421,6 @@
         from initrd to display-manager). Sets boot.plymouth.theme to "omarchy"
         and adds the vendored theme package. Disable to keep the host's
         existing boot splash.
-      '';
-    };
-
-    sddm.theme = lib.mkOption {
-      type = lib.types.bool;
-      default = true;
-      description = ''
-        Apply the Omarchy SDDM login theme and Hyprland greeter config.
-        Sets services.displayManager.sddm.theme to "omarchy" and points the
-        greeter CompositorCommand at Hyprland with the vendored greeter Lua
-        config. Only effective when the omarchy NixOS module's default SDDM
-        is enabled (services.displayManager.sddm.enable). Disable to keep the
-        host's existing SDDM theme.
       '';
     };
   };

@@ -4,6 +4,19 @@ All notable changes to omarchy-nix, newest first. Dates are UTC.
 Upstream adaptation details and the bump checklist:
 [`docs/UPSTREAM.md`](docs/UPSTREAM.md).
 
+## 2026-12-06
+
+- **Upstream Quattro pinned to `v4.6.0`** (`1b37ae97`), adapting
+  `omarchy-agent-account-exec` / `omarchy-agent-account-state` (seated
+  `~/.claude` model), `omarchy-locale-session`, `default/splash` paths,
+  and the ZCode glyph codepoint (`0xE9FF`).
+- **Login manager switched from SDDM to `greetd`:** upstream `v4.6.0`
+  removed `default/sddm/` in favor of `greetd` + `default/splash/greeter`.
+  Removed `sddm-omarchy-theme`, `omarchy.sddmPackage`, and
+  `omarchy.sddm.theme`; wired `services.greetd` (`default_session` and
+  `initial_session` for `omarchy.autologin.user`) and updated
+  `checks.omarchy-sddm` to verify the `greetd` login path.
+
 ## 2026-11-23
 
 - **Upstream Quattro pinned to `v4.5.0`** (`ac2690cd`), with multi-DE session

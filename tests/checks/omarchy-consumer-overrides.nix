@@ -21,19 +21,18 @@ let
       true
     else
       throw "omarchy-consumer-overrides: ${name}: got ${builtins.toJSON got}, want ${builtins.toJSON want}";
-  sddmCmd = "weston --shell=kiosk";
+  greetdCmd = "tuigreet --cmd Hyprland";
   tailscaleOverride = pkgs.tailscale.overrideAttrs (_: {
     pname = "tailscale-consumer-override";
   });
   overridden = ext {
     omarchy.autologin.user = "demo";
-    services.displayManager.sddm.autoLogin.relogin = false;
     security.rtkit.enable = false;
     services.pipewire.enable = false;
     services.pipewire.alsa.enable = false;
     services.pipewire.alsa.support32Bit = false;
     services.pipewire.pulse.enable = false;
-    services.displayManager.sddm.settings.Wayland.CompositorCommand = sddmCmd;
+    services.greetd.settings.default_session.command = greetdCmd;
     networking.networkmanager.settings.connectivity = {
       uri = "http://connectivity.example.invalid/check";
       response = "online";
@@ -45,7 +44,8 @@ let
     };
   };
 in
-assert expect "relogin" overridden.services.displayManager.sddm.autoLogin.relogin false;
+assert expect "greetd command override" overridden.services.greetd.settings.default_session.command
+  greetdCmd;
 assert expect "rtkit" overridden.security.rtkit.enable false;
 assert expect "pipewire" overridden.services.pipewire.enable false;
 assert expect "pipewire.alsa.support32Bit" overridden.services.pipewire.alsa.support32Bit false;
@@ -72,18 +72,13 @@ assert expect "defaultSession (consumer)"
   (ext { services.displayManager.defaultSession = "hyprland"; })
   .services.displayManager.defaultSession
   "hyprland";
-# The rendered sddm.conf (what the daemon reads) is grepped at build
-# time, not via readFile, so evaluation needs no build.
+# Check greetd's default_session and initial_session wiring directly on the
+# evaluated config (evaluation needs no build).
+assert expect "greetd initial_session user" overridden.services.greetd.settings.initial_session.user
+  "demo";
+assert expect "greetd initial_session command"
+  (pkgs.lib.hasSuffix "/share/omarchy/default/splash/login-session" overridden.services.greetd.settings.initial_session.command)
+  true;
 pkgs.runCommand "omarchy-consumer-overrides" { } ''
-  set -euo pipefail
-  grep -qxF 'CompositorCommand=${sddmCmd}' ${
-    overridden.environment.etc."sddm.conf.d/00-nixos.conf".source
-  } || { echo "consumer sddm CompositorCommand did not win"; exit 1; }
-  grep -qx 'CompositorCommand=Hyprland --config /nix/store/.*/share/sddm/hyprland.lua' ${
-    demo.config.environment.etc."sddm.conf.d/00-nixos.conf".source
-  } || { echo "default sddm CompositorCommand is not the Hyprland greeter"; exit 1; }
-  grep -qxF 'DefaultSession=hyprland-uwsm.desktop' ${
-    demo.config.environment.etc."sddm.conf.d/00-nixos.conf".source
-  } || { echo "greeter does not default to the uwsm session without autologin"; exit 1; }
   touch $out
 ''

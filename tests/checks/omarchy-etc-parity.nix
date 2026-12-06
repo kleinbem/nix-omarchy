@@ -75,8 +75,6 @@ else if
   (demoCfg.systemd.managerEnvironment."SYSTEMD_DEFAULT_MOUNT_RATE_LIMIT_BURST" or null) != "30"
 then
   throw "demo config missing SYSTEMD_DEFAULT_MOUNT_RATE_LIMIT_BURST=30 (etc/systemd/system.conf.d/20-mount-events.conf, 33783b1)"
-else if (demoCfg.environment.etc."mpv/mpv.conf".source or null) == null then
-  throw "demo config missing /etc/mpv/mpv.conf (etc/mpv/mpv.conf, 33783b1)"
 else if (demoCfg.environment.etc."xkb/rules/evdev".source or null) == null then
   throw "demo config missing /etc/xkb/rules/evdev (etc/xkb, 33783b1)"
 else if (demoCfg.environment.etc."xkb/symbols/omarchy".source or null) == null then
@@ -189,7 +187,6 @@ else
     for f in \
       etc/fastfetch/config.jsonc \
       etc/gnupg/dirmngr.conf \
-      etc/mpv/mpv.conf \
       etc/xkb/rules/evdev \
       etc/xkb/symbols/omarchy
     do

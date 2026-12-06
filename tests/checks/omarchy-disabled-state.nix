@@ -53,7 +53,7 @@ let
       map (p: p.name or "unknown") c.environment.systemPackages
     );
     sessionPackages = map (p: p.name or "unknown") c.services.displayManager.sessionPackages;
-    sddm = c.services.displayManager.sddm.enable;
+    greetd = c.services.greetd.enable;
     hyprland = c.programs.hyprland.enable;
     etcNames = builtins.attrNames c.environment.etc;
     substituters = c.nix.settings.substituters or [ ];

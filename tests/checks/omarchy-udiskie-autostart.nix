@@ -1,9 +1,6 @@
-# udiskie runs exactly once: upstream's default/hypr/autostart.lua
-# launches `udiskie --automount ...` at session start, so the module
-# must not add its own user service (a second instance doubled mounts
-# and notifications) and must keep the package on PATH for that line.
-# If upstream ever drops the autostart line, this fails so the module
-# can take over again.
+# udiskie runs exactly once: upstream v4.6.0 dropped `udiskie --automount`
+# from default/hypr/autostart.lua, so the module defines a Hyprland-scoped
+# udiskie user service and keeps the package on PATH.
 {
   self,
   system,
@@ -14,15 +11,15 @@ let
   demoCfg = self.nixosConfigurations.demo.config;
   autostart = "${self.packages.${system}.omarchy}/share/omarchy/default/hypr/autostart.lua";
 in
-if demoCfg.systemd.user.services ? udiskie then
-  throw "demo config defines a udiskie user unit on top of upstream's autostart launch"
+if !(demoCfg.systemd.user.services ? udiskie) then
+  throw "demo config is missing the udiskie user unit"
 else if !(builtins.any (p: pkgs.lib.getName p == "udiskie") demoCfg.environment.systemPackages) then
-  throw "udiskie is not on the system PATH (upstream autostart launches it)"
+  throw "udiskie is not on the system PATH"
 else
   pkgs.runCommand "omarchy-udiskie-autostart" { } ''
-    grep -q 'udiskie --automount' ${autostart} || {
-      echo "upstream autostart.lua no longer launches udiskie; restore a module unit"
+    if grep -q 'udiskie --automount' ${autostart}; then
+      echo "upstream autostart.lua launches udiskie again; drop the module unit to avoid duplicates"
       exit 1
-    }
+    fi
     touch $out
   ''
