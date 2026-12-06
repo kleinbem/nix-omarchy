@@ -358,13 +358,16 @@ cmd_run_recorded() {
   case "$action" in
     apply)
       if [[ -n ${OMARCHY_NIX_APPLY_CMD:-} ]]; then
-        if [[ -z ${OMARCHY_NIX_FLAKE:-} ]]; then
-          local discovered=""
-          discovered=$(resolve_flake_dir 2>/dev/null) || discovered=""
-          [[ -z $discovered ]] || export OMARCHY_NIX_FLAKE="$discovered"
+        local flake_rc=0 hook_flake=""
+        hook_flake=$(resolve_flake_dir 2> >(tee -a "$raw_log" >&2)) || flake_rc=$?
+        if ((flake_rc == 2)); then
+          rc=2
+        else
+          [[ $flake_rc == 0 && -n $hook_flake ]] || hook_flake=""
+          log "Applying NixOS configuration..."
+          # shellcheck disable=SC2016
+          bash -lc '[[ -z $1 ]] || export OMARCHY_NIX_FLAKE="$1"; eval "$2"' bash "$hook_flake" "$OMARCHY_NIX_APPLY_CMD" 2>&1 | tee -a "$raw_log" || rc=${PIPESTATUS[0]}
         fi
-        log "Applying NixOS configuration..."
-        bash -lc "$OMARCHY_NIX_APPLY_CMD" 2>&1 | tee "$raw_log" || rc=${PIPESTATUS[0]}
       else
         local flake_dir=""
         flake_dir=$(resolve_flake_dir_or_die 2> >(tee -a "$raw_log" >&2)) || rc=$?

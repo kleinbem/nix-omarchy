@@ -1584,15 +1584,18 @@ stdenv.mkDerivation (_finalAttrs: {
     echo -e "\e[32m\nUpdate system (NixOS)\e[0m"
 
     if [[ -n ''${OMARCHY_NIX_UPDATE_CMD:-} ]]; then
-      if [[ -z ''${OMARCHY_NIX_FLAKE:-} ]]; then
-        discovered_flake=$(resolve_flake_dir 2>/dev/null) || discovered_flake=""
-        [[ -z $discovered_flake ]] || export OMARCHY_NIX_FLAKE="$discovered_flake"
+      flake_rc=0
+      hook_flake=$(resolve_flake_dir) || flake_rc=$?
+      if ((flake_rc == 2)); then
+        echo -e "\e[31mInvalid OMARCHY_NIX_FLAKE (see above) — fix or unset it.\e[0m" >&2
+        exit 1
       fi
+      [[ $flake_rc == 0 && -n $hook_flake ]] || hook_flake=""
       if [[ ''${OMARCHY_NIX_UPDATE_DRY_RUN:-} == 1 ]]; then
-        printf 'DRY-RUN: bash -lc %q\n' "$OMARCHY_NIX_UPDATE_CMD"
+        printf 'DRY-RUN: bash -lc %q (OMARCHY_NIX_FLAKE=%q)\n' "$OMARCHY_NIX_UPDATE_CMD" "$hook_flake"
       else
         hook_rc=0
-        bash -lc "$OMARCHY_NIX_UPDATE_CMD" || hook_rc=$?
+        bash -lc '[[ -z $1 ]] || export OMARCHY_NIX_FLAKE="$1"; eval "$2"' bash "$hook_flake" "$OMARCHY_NIX_UPDATE_CMD" || hook_rc=$?
         if command -v omarchy-shell >/dev/null 2>&1; then
           omarchy-shell nixos.system refresh >/dev/null 2>&1 || true
         fi

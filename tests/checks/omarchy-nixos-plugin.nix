@@ -244,6 +244,16 @@ pkgs.runCommand "omarchy-nixos-plugin-check"
     OMARCHY_NIX_UPDATE_CMD='exit 9' "$bin/omarchy-update-system-pkgs" >/dev/null 2>&1 || rc=$?
     [[ $rc == 9 ]] || fail "expected exit 9 from failing OMARCHY_NIX_UPDATE_CMD, got $rc"
 
+    # flake.nix file path is canonicalized to its directory for hooks, and
+    # invalid explicit OMARCHY_NIX_FLAKE fails closed even with a custom hook.
+    canon_flake=$(cd "$TMPDIR/flake" && pwd -P)
+    got_canon=$(OMARCHY_NIX_FLAKE="$TMPDIR/flake/flake.nix" OMARCHY_NIX_UPDATE_CMD='printf "FLAKE=%s\n" "$OMARCHY_NIX_FLAKE"' "$bin/omarchy-update-system-pkgs")
+    grep -Fq "FLAKE=$canon_flake" <<<"$got_canon" || fail "hook did not receive canonical flake dir: $got_canon"
+
+    if OMARCHY_NIX_FLAKE="$TMPDIR/no-such-flake" OMARCHY_NIX_UPDATE_CMD='printf should-not-run' "$bin/omarchy-update-system-pkgs" >/dev/null 2>&1; then
+      fail "invalid explicit OMARCHY_NIX_FLAKE must fail closed in update hook"
+    fi
+
     echo "omarchy-nixos-plugin check OK"
     touch "$out"
   ''
