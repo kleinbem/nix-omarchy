@@ -9,6 +9,7 @@ OMARCHY_PATH="${OMARCHY_PATH:-/run/current-system/sw/share/omarchy}"
 source "$OMARCHY_PATH/bin/omarchy-nix-pkglib"
 
 PYTHON_BIN="@python3@"
+FLOCK_BIN="@flock@"
 NIXOS_STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/nixos"
 
 notify_shell() {
@@ -50,7 +51,11 @@ PY
 
 strip_ansi_to_log() {
   local raw=$1 clean=$2
-  [[ -f $raw ]] || return 0
+  if [[ ! -f $raw ]]; then
+    : >"$clean.tmp.$$"
+    mv -f "$clean.tmp.$$" "$clean"
+    return 0
+  fi
   "$PYTHON_BIN" - "$raw" "$clean" <<'PY'
 import os, re, sys, tempfile
 
@@ -180,8 +185,15 @@ def find_gen_for_real(target):
     return 0
 
 profile_gen = gen_from_link(profile) or find_gen_for_real(profile_real)
-current_gen = find_gen_for_real(current_real)
-booted_gen = find_gen_for_real(booted_real)
+if profile_gen > 0 and profile_real and profile_real == current_real:
+    current_gen = profile_gen
+else:
+    current_gen = find_gen_for_real(current_real)
+
+if current_gen > 0 and booted_real and booted_real == current_real:
+    booted_gen = current_gen
+else:
+    booted_gen = find_gen_for_real(booted_real)
 
 nixos_version = read_first_line(os.path.join(current, "nixos-version"))
 kernel_version = ""
@@ -261,9 +273,9 @@ for num, mtime, treal, ver in gen_entries[:5]:
         "timestamp": mtime,
         "isoDate": iso,
         "nixosVersion": ver,
-        "isCurrent": (num == current_gen and current_gen > 0) or (bool(current_real) and treal == current_real),
-        "isBooted": (num == booted_gen and booted_gen > 0) or (bool(booted_real) and treal == booted_real),
-        "isNextBoot": (num == profile_gen and profile_gen > 0) or (bool(profile_real) and treal == profile_real),
+        "isCurrent": (num == current_gen) if current_gen > 0 else (bool(current_real) and treal == current_real),
+        "isBooted": (num == booted_gen) if booted_gen > 0 else (bool(booted_real) and treal == booted_real),
+        "isNextBoot": (num == profile_gen) if profile_gen > 0 else (bool(profile_real) and treal == profile_real),
     })
 
 result = {
@@ -310,13 +322,27 @@ cmd_ack() {
 
 cmd_run_recorded() {
   local action=${1:?Usage: omarchy-nixos run-recorded <apply|rollback|update>}
+  shift || true
   mkdir -p "$NIXOS_STATE_DIR"
+
+  # Serialize recorded runs so an earlier finishing run cannot overwrite a
+  # concurrently started run's active status or log.
+  local run_lock_fd
+  exec {run_lock_fd}>"$NIXOS_STATE_DIR/run.lock"
+  if ! "$FLOCK_BIN" -n "$run_lock_fd"; then
+    warn "Waiting for another NixOS operation to finish..."
+    "$FLOCK_BIN" "$run_lock_fd"
+  fi
+
   local started_ms raw_log rc=0
   started_ms=$(now_ms)
   raw_log="$NIXOS_STATE_DIR/last-run.raw.$$.log"
+  : >"$raw_log"
   write_run_state "$action" "running" 0 "$started_ms" 0 "$$"
   notify_shell
 
+  # Invoked indirectly by `trap finish_run EXIT` below.
+  # shellcheck disable=SC2329
   finish_run() {
     local exit_status=$?
     local finished_ms state="succeeded"
@@ -335,10 +361,12 @@ cmd_run_recorded() {
         log "Applying NixOS configuration..."
         bash -lc "$OMARCHY_NIX_APPLY_CMD" 2>&1 | tee "$raw_log" || rc=${PIPESTATUS[0]}
       else
-        local flake_dir
-        flake_dir=$(resolve_flake_dir_or_die)
-        log "Applying NixOS configuration from $flake_dir..."
-        sudo nixos-rebuild switch --flake "$flake_dir" 2>&1 | tee "$raw_log" || rc=${PIPESTATUS[0]}
+        local flake_dir=""
+        flake_dir=$(resolve_flake_dir_or_die 2> >(tee -a "$raw_log" >&2)) || rc=$?
+        if ((rc == 0)); then
+          log "Applying NixOS configuration from $flake_dir..."
+          sudo nixos-rebuild switch --flake "$flake_dir" 2>&1 | tee -a "$raw_log" || rc=${PIPESTATUS[0]}
+        fi
       fi
       ;;
     rollback)
@@ -366,21 +394,20 @@ cmd_run_recorded() {
       fi
       ;;
     update)
-      if [[ -n ${OMARCHY_NIX_UPDATE_CMD:-} ]]; then
-        bash -lc "$OMARCHY_NIX_UPDATE_CMD" 2>&1 | tee "$raw_log" || rc=${PIPESTATUS[0]}
+      # Preserve the full omarchy-update workflow (confirmations, migrations,
+      # post-update hooks, and reboot prompt). On an interactive TTY, let
+      # omarchy-update own the PTY directly via `script` and slice its log
+      # tail from /tmp/omarchy-update.log afterwards.
+      if [[ -t 1 ]]; then
+        local upd_log="${OMARCHY_UPDATE_LOG_FILE:-/tmp/omarchy-update.log}"
+        local start_off=0
+        [[ ! -f $upd_log ]] || start_off=$(stat -c %s "$upd_log" 2>/dev/null || echo 0)
+        omarchy-update "$@" || rc=$?
+        if [[ -f $upd_log ]]; then
+          tail -c "+$((start_off + 1))" "$upd_log" >"$raw_log" 2>/dev/null || true
+        fi
       else
-        local flake_dir rebuild_cmd="${OMARCHY_NIX_REBUILD_CMD:-boot}"
-        flake_dir=$(resolve_flake_dir_or_die)
-        if [[ ${OMARCHY_NIX_SKIP_FLAKE_UPDATE:-} != 1 ]]; then
-          if [[ -w $flake_dir/flake.lock ]] || [[ ! -e $flake_dir/flake.lock && -w $flake_dir ]]; then
-            nix flake update --flake "$flake_dir" 2>&1 | tee -a "$raw_log" || rc=${PIPESTATUS[0]}
-          else
-            sudo nix flake update --flake "$flake_dir" 2>&1 | tee -a "$raw_log" || rc=${PIPESTATUS[0]}
-          fi
-        fi
-        if ((rc == 0)); then
-          sudo nixos-rebuild "$rebuild_cmd" --flake "$flake_dir" 2>&1 | tee -a "$raw_log" || rc=${PIPESTATUS[0]}
-        fi
+        omarchy-update "$@" 2>&1 | tee "$raw_log" || rc=${PIPESTATUS[0]}
       fi
       ;;
     *)
@@ -418,7 +445,11 @@ case "${1:-status}" in
     fi
     ;;
   update)
-    exec omarchy-launch-floating-terminal-with-presentation omarchy-update
+    if [[ ${OMARCHY_NIXOS_DIRECT:-} == 1 ]]; then
+      cmd_run_recorded update
+    else
+      exec omarchy-launch-floating-terminal-with-presentation "omarchy-nixos run-recorded update"
+    fi
     ;;
   open-packages)
     exec omarchy-nix-package-install

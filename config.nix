@@ -408,15 +408,17 @@
 
     # Consumer flake path and command hooks exported via environment.d / uwsm.
     # Non-empty single-line strings only: environment.d rejects empty values
-    # and CR/LF is asymmetric in systemd's generator.
+    # and CR/LF is asymmetric in systemd's generator. flakeDir requires a
+    # leading "/" because neither environment.d nor single-quoted shell exports
+    # expand "~", and relative paths break fail-closed resolution outside cwd.
     flakeDir = lib.mkOption {
-      type = lib.types.nullOr (lib.types.strMatching "[^\r\n]+");
+      type = lib.types.nullOr (lib.types.strMatching "/[^\r\n]*");
       default = null;
       example = "/etc/nixos";
       description = ''
-        Path to the consumer NixOS flake directory (or its `flake.nix` file),
-        exported as `OMARCHY_NIX_FLAKE` across the desktop session. Leave
-        `null` to use runtime discovery (`~/omarchy-nix`,
+        Absolute path to the consumer NixOS flake directory (or its `flake.nix`
+        file), exported as `OMARCHY_NIX_FLAKE` across the desktop session.
+        Leave `null` to use runtime discovery (`~/omarchy-nix`,
         `~/Projects/omarchy-nix`, `/etc/nixos`).
       '';
     };

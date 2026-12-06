@@ -492,7 +492,7 @@ Item {
               Text {
                 id: logTailText
                 x: Style.space(8)
-                y: Style.space(6)
+                y: Math.min(Style.space(6), parent.height - Style.space(6) - logTailText.implicitHeight)
                 width: parent.width - Style.space(16)
                 textFormat: Text.PlainText
                 wrapMode: Text.WrapAnywhere

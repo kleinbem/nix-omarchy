@@ -1587,9 +1587,14 @@ stdenv.mkDerivation (_finalAttrs: {
       if [[ ''${OMARCHY_NIX_UPDATE_DRY_RUN:-} == 1 ]]; then
         printf 'DRY-RUN: bash -lc %q\n' "$OMARCHY_NIX_UPDATE_CMD"
       else
-        bash -lc "$OMARCHY_NIX_UPDATE_CMD"
+        hook_rc=0
+        bash -lc "$OMARCHY_NIX_UPDATE_CMD" || hook_rc=$?
         if command -v omarchy-shell >/dev/null 2>&1; then
           omarchy-shell nixos.system refresh >/dev/null 2>&1 || true
+        fi
+        if ((hook_rc != 0)); then
+          echo -e "\e[31momarchy.commands.update failed (exit $hook_rc)\e[0m" >&2
+          exit "$hook_rc"
         fi
       fi
       echo
@@ -3156,7 +3161,8 @@ stdenv.mkDerivation (_finalAttrs: {
     # Bundled nixos.system plugin + CLI helper. Installed with regular files
     # (no symlinks inside the plugin directory, as required by omarchy plugin validate).
     substitute ${nixosPluginSrc}/omarchy-nixos "$dest/bin/omarchy-nixos" \
-      --subst-var-by python3 "${python3}/bin/python3"
+      --subst-var-by python3 "${python3}/bin/python3" \
+      --subst-var-by flock "${util-linux}/bin/flock"
     chmod +x "$dest/bin/omarchy-nixos"
 
     install -Dm644 ${nixosPluginSrc}/manifest.json "$dest/shell/plugins/panels/nixos/manifest.json"

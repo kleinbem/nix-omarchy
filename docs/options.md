@@ -343,14 +343,14 @@ cannot offer an option this machine cannot evaluate, and the index
 rebuilds when that nixpkgs version changes. Override `nix.nixPath` freely;
 the search then falls back to packages-only until `<nixpkgs>` resolves.
 
-### `omarchy.flakeDir` *(nullOr (strMatching `[^\r\n]+`), default `null`)*
+### `omarchy.flakeDir` *(nullOr (strMatching `/[^\r\n]*`), default `null`)*
 
-Path to the consumer NixOS flake directory (or its `flake.nix` file),
-exported session-wide as `OMARCHY_NIX_FLAKE` via `/etc/profile`,
+Absolute path to the consumer NixOS flake directory (or its `flake.nix`
+file), exported session-wide as `OMARCHY_NIX_FLAKE` via `/etc/profile`,
 `/etc/environment.d/50-omarchy.conf`, and `/etc/xdg/uwsm/env.d/10-omarchy`.
 Leave `null` to use the runtime discovery fallback (`~/omarchy-nix` →
-`~/Projects/omarchy-nix` → `/etc/nixos`). Empty strings and CR/LF are
-rejected at evaluation time.
+`~/Projects/omarchy-nix` → `/etc/nixos`). Relative paths, `~`-prefixed
+paths, empty strings, and CR/LF are rejected at evaluation time.
 
 ### `omarchy.commands.apply` *(nullOr (strMatching `[^\r\n]+`), default `null`)*
 

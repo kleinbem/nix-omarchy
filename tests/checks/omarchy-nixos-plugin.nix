@@ -168,7 +168,16 @@ pkgs.runCommand "omarchy-nixos-plugin-check"
     jq -e '.rebootRequired == true and .rebootReason == "kernel" and .currentGeneration == 13' <<<"$s3" >/dev/null ||
       fail "kernel status mismatch: $s3"
 
-    # 4. Recorded apply, ANSI stripping, failure capture, and ack.
+    # Duplicate-closure rollback (gen 11 and gen 14 share store-g11, profile -> 11)
+    ln -s "$TMPDIR/store-g11" "$TMPDIR/profiles/system-14-link"
+    ln -sfn system-11-link "$TMPDIR/profiles/system"
+    s3_dup=$(run_status "$TMPDIR/store-g11" "$TMPDIR/store-g11")
+    jq -e '.currentGeneration == 11 and ([.generations[] | select(.isCurrent) | .number] == [11])' <<<"$s3_dup" >/dev/null ||
+      fail "duplicate-closure rollback generation mismatch: $s3_dup"
+    rm -f "$TMPDIR/profiles/system-14-link"
+    ln -sfn system-13-link "$TMPDIR/profiles/system"
+
+    # 4. Recorded apply, ANSI stripping, failure capture, pre-build log clearing, and ack.
     OMARCHY_NIXOS_DIRECT=1 OMARCHY_NIX_APPLY_CMD=$'printf "\\e[32mapplied-ok\\e[0m\\n"' \
       "$bin/omarchy-nixos" apply >/dev/null
     s4=$(run_status "$TMPDIR/store-g13" "$TMPDIR/store-g13")
@@ -180,6 +189,15 @@ pkgs.runCommand "omarchy-nixos-plugin-check"
     jq -e --argjson fin "$fin" '.acknowledgedEpochMs == $fin' <<<"$s4_ack" >/dev/null ||
       fail "ack mismatch: $s4_ack"
 
+    # Pre-build flake resolution failure must not leave the previous run's "applied-ok" log intact.
+    rc=0
+    OMARCHY_NIXOS_DIRECT=1 OMARCHY_NIX_FLAKE="$TMPDIR/missing-flake" \
+      "$bin/omarchy-nixos" apply >/dev/null 2>&1 || rc=$?
+    [[ $rc != 0 ]] || fail "expected missing flake apply to fail"
+    s4_pre=$(run_status "$TMPDIR/store-g13" "$TMPDIR/store-g13")
+    jq -e '.lastRun.state == "failed" and ((.lastRun.logTail | index("applied-ok")) == null)' <<<"$s4_pre" >/dev/null ||
+      fail "stale log survived pre-build failure: $s4_pre"
+
     rc=0
     OMARCHY_NIXOS_DIRECT=1 OMARCHY_NIX_APPLY_CMD='echo apply-boom; exit 7' \
       "$bin/omarchy-nixos" apply >/dev/null 2>&1 || rc=$?
@@ -187,6 +205,19 @@ pkgs.runCommand "omarchy-nixos-plugin-check"
     s5=$(run_status "$TMPDIR/store-g13" "$TMPDIR/store-g13")
     jq -e '.lastRun.state == "failed" and .lastRun.exitCode == 7 and (.lastRun.logTail | index("apply-boom")) != null' <<<"$s5" >/dev/null ||
       fail "recorded apply failure mismatch: $s5"
+
+    # Recorded panel update delegates to omarchy-update and records its status + log.
+    mkdir -p "$TMPDIR/stub-bin"
+    cat >"$TMPDIR/stub-bin/omarchy-update" <<'EOF'
+    #!/bin/sh
+    echo "full-update-workflow-ran"
+    exit 0
+    EOF
+    chmod +x "$TMPDIR/stub-bin/omarchy-update"
+    PATH="$TMPDIR/stub-bin:$PATH" OMARCHY_NIXOS_DIRECT=1 "$bin/omarchy-nixos" update >/dev/null
+    s6=$(run_status "$TMPDIR/store-g13" "$TMPDIR/store-g13")
+    jq -e '.lastRun.state == "succeeded" and .lastRun.action == "update" and (.lastRun.logTail | index("full-update-workflow-ran")) != null' <<<"$s6" >/dev/null ||
+      fail "recorded update mismatch: $s6"
 
     # 5. Package / update / update-available command hooks.
     got_install=$(OMARCHY_NIX_PACKAGE_INSTALL_CMD='printf pkg-install-hook' "$bin/omarchy-nix-package-install")
@@ -203,6 +234,10 @@ pkgs.runCommand "omarchy-nixos-plugin-check"
 
     got_upd=$(OMARCHY_NIX_UPDATE_CMD='printf custom-update-ran' "$bin/omarchy-update-system-pkgs")
     grep -q "custom-update-ran" <<<"$got_upd" || fail "update hook did not run: $got_upd"
+
+    rc=0
+    OMARCHY_NIX_UPDATE_CMD='exit 9' "$bin/omarchy-update-system-pkgs" >/dev/null 2>&1 || rc=$?
+    [[ $rc == 9 ]] || fail "expected exit 9 from failing OMARCHY_NIX_UPDATE_CMD, got $rc"
 
     echo "omarchy-nixos-plugin check OK"
     touch "$out"

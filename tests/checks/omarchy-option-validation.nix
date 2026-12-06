@@ -78,6 +78,8 @@ let
     (optNeg "email-cr" "email_address" "a@b\rc" "a@b.c")
     (optNeg "flakeDir-empty" "flakeDir" "" "/etc/nixos")
     (optNeg "flakeDir-lf" "flakeDir" "/etc\n/nixos" "/etc/nixos")
+    (optNeg "flakeDir-tilde" "flakeDir" "~/nixos" "/etc/nixos")
+    (optNeg "flakeDir-rel" "flakeDir" "./nixos" "/srv/flake")
     (assertNeg "commands-apply-empty" {
       bad = (omEval { commands.apply = ""; }).omarchy.commands.apply;
       good = (omEval { commands.apply = "nh os switch"; }).omarchy.commands.apply;
