@@ -96,7 +96,12 @@ patch_exact(
     }
     for (var i = 0; i < screens.length; i++) {
       var name = screens[i].name
-      sizes[name] = activeNames[name] ? root.thicknessFor(screens[i]) : 0
+      if (activeNames[name]) {
+        var t = root.thicknessFor(screens[i])
+        if (t > 0) sizes[name] = t
+      } else {
+        sizes[name] = 0
+      }
     }
     return sizes
   }""",
@@ -184,7 +189,9 @@ patch_exact(
   if (!isFinite(size) || size <= 0) size = Number(defaultBarSize) || 0""",
             """  var hasBarSizeFor = typeof bar.barSizeFor === "function"
   var size = Number(hasBarSizeFor ? bar.barSizeFor(screenName) : bar.barSize)
-  if (hasBarSizeFor && isFinite(size) && size === 0 && Number(bar.barSize) > 0) return 0
+  var explicitZero = (bar.barSizes && Object.prototype.hasOwnProperty.call(bar.barSizes, screenName))
+    || (bar.screenBarSizes && Object.prototype.hasOwnProperty.call(bar.screenBarSizes, screenName))
+  if (hasBarSizeFor && isFinite(size) && size === 0 && (Number(bar.barSize) > 0 || explicitZero)) return 0
   if (!isFinite(size) || size <= 0) size = Number(defaultBarSize) || 0""",
         ),
     ],
