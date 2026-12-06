@@ -406,6 +406,65 @@
       '';
     };
 
+    # Consumer flake path and command hooks exported via environment.d / uwsm.
+    # Non-empty single-line strings only: environment.d rejects empty values
+    # and CR/LF is asymmetric in systemd's generator.
+    flakeDir = lib.mkOption {
+      type = lib.types.nullOr (lib.types.strMatching "[^\r\n]+");
+      default = null;
+      example = "/etc/nixos";
+      description = ''
+        Path to the consumer NixOS flake directory (or its `flake.nix` file),
+        exported as `OMARCHY_NIX_FLAKE` across the desktop session. Leave
+        `null` to use runtime discovery (`~/omarchy-nix`,
+        `~/Projects/omarchy-nix`, `/etc/nixos`).
+      '';
+    };
+
+    commands =
+      let
+        mkCmdOption =
+          example: description:
+          lib.mkOption {
+            type = lib.types.nullOr (lib.types.strMatching "[^\r\n]+");
+            default = null;
+            inherit example description;
+          };
+      in
+      {
+        apply = mkCmdOption "nh os switch" ''
+          Shell command run by `omarchy-nixos apply` in a presentation terminal
+          (`OMARCHY_NIX_APPLY_CMD`). `null` runs `sudo nixos-rebuild switch --flake <flakeDir>`.
+        '';
+
+        update = mkCmdOption "nh os switch --update" ''
+          Shell command run by `omarchy-update-system-pkgs` (`OMARCHY_NIX_UPDATE_CMD`).
+          `null` runs `nix flake update` followed by `sudo nixos-rebuild` against `<flakeDir>`.
+        '';
+
+        rollback = mkCmdOption "nh os rollback" ''
+          Shell command run by `omarchy-nixos rollback` in a presentation terminal
+          (`OMARCHY_NIX_ROLLBACK_CMD`). `null` runs `sudo nixos-rebuild switch --rollback`.
+        '';
+
+        packageInstall = mkCmdOption "uwsm-app -- nix-app-center" ''
+          Shell command run by `Install -> Package` and `omarchy-nixos open-packages`
+          (`OMARCHY_NIX_PACKAGE_INSTALL_CMD`). `null` opens `omarchy-nix-search` in a
+          floating presentation terminal.
+        '';
+
+        packageRemove = mkCmdOption "uwsm-app -- nix-app-center" ''
+          Shell command run by `Remove -> Package` (`OMARCHY_NIX_PACKAGE_REMOVE_CMD`).
+          `null` opens `omarchy-nix-remove` in a floating presentation terminal.
+        '';
+
+        updateAvailable = mkCmdOption "test -f ~/.local/state/my-updates-pending" ''
+          Optional probe command run by `omarchy-update-available`
+          (`OMARCHY_NIX_UPDATE_AVAILABLE_CMD`). Exit status `0` lights up the
+          bar's pending-update indicator; `null` always exits `1`.
+        '';
+      };
+
     # --- System theme: boot splash + login greeter ---
     # These complete the "Omarchy look" beyond the desktop itself: the boot
     # splash (Plymouth) and the SDDM login greeter (theme + Hyprland greeter

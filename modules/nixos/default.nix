@@ -657,58 +657,82 @@ in
           NAUTILUS_4_EXTENSION_DIR = lib.mkDefault "/run/current-system/sw/lib/nautilus/extensions-4";
         };
 
-        # Login-shell route for OMARCHY_USER_NAME/EMAIL (feeds
-        # install/user/git.sh + xcompose.sh via omarchy-provision-user; the
-        # upstream ISO sets them from the installer). /etc/profile parses
-        # shell syntax, so a literal @ in the address is safe here.
-        environment.extraInit = ''
-          export OMARCHY_USER_NAME=${lib.escapeShellArg cfg.full_name}
-          export OMARCHY_USER_EMAIL=${lib.escapeShellArg cfg.email_address}
-        '';
+        # Login-shell route for OMARCHY_USER_NAME/EMAIL and consumer command
+        # hooks (/etc/profile parses shell syntax, so escapeShellArg preserves
+        # quotes, spaces, and $ literals verbatim).
+        environment.extraInit =
+          let
+            extraExports = lib.filterAttrs (_: v: v != null) {
+              OMARCHY_NIX_FLAKE = cfg.flakeDir;
+              OMARCHY_NIX_APPLY_CMD = cfg.commands.apply;
+              OMARCHY_NIX_UPDATE_CMD = cfg.commands.update;
+              OMARCHY_NIX_ROLLBACK_CMD = cfg.commands.rollback;
+              OMARCHY_NIX_PACKAGE_INSTALL_CMD = cfg.commands.packageInstall;
+              OMARCHY_NIX_PACKAGE_REMOVE_CMD = cfg.commands.packageRemove;
+              OMARCHY_NIX_UPDATE_AVAILABLE_CMD = cfg.commands.updateAvailable;
+            };
+          in
+          ''
+            export OMARCHY_USER_NAME=${lib.escapeShellArg cfg.full_name}
+            export OMARCHY_USER_EMAIL=${lib.escapeShellArg cfg.email_address}
+          ''
+          + lib.concatStringsSep "" (
+            lib.mapAttrsToList (k: v: "export ${k}=${lib.escapeShellArg v}\n") extraExports
+          );
 
-        # systemd user manager route (deterministic): the manager itself
-        # reads environment.d at startup, so OMARCHY_USER_NAME/EMAIL land in
-        # the session env on every session path — SDDM, tty autologin, ssh —
-        # regardless of how far uwsm's env.d chain gets (the tty autologin
-        # path demonstrably does not deliver them; the uwsm file above stays
-        # for upstream parity). fmt.envdLines applies environment.d(5)
-        # quoting ($ -> $$, \ -> \\, " -> \") verified against systemd 260's
-        # generator and omits empty values (the generator rejects empty
-        # assignments); CR/LF is already rejected by the option type.
+        # systemd user manager route (deterministic): the manager reads
+        # environment.d at startup across SDDM, GDM, tty autologin, and ssh.
+        # fmt.envdLines escapes $, \, and " and omits empty strings.
         environment.etc."environment.d/50-omarchy.conf".text =
           fmt.envdLines {
             OMARCHY_USER_NAME = cfg.full_name;
             OMARCHY_USER_EMAIL = cfg.email_address;
+            OMARCHY_NIX_FLAKE = if cfg.flakeDir != null then cfg.flakeDir else "";
+            OMARCHY_NIX_APPLY_CMD = if cfg.commands.apply != null then cfg.commands.apply else "";
+            OMARCHY_NIX_UPDATE_CMD = if cfg.commands.update != null then cfg.commands.update else "";
+            OMARCHY_NIX_ROLLBACK_CMD = if cfg.commands.rollback != null then cfg.commands.rollback else "";
+            OMARCHY_NIX_PACKAGE_INSTALL_CMD =
+              if cfg.commands.packageInstall != null then cfg.commands.packageInstall else "";
+            OMARCHY_NIX_PACKAGE_REMOVE_CMD =
+              if cfg.commands.packageRemove != null then cfg.commands.packageRemove else "";
+            OMARCHY_NIX_UPDATE_AVAILABLE_CMD =
+              if cfg.commands.updateAvailable != null then cfg.commands.updateAvailable else "";
           }
           + "\n";
 
-        # uwsm does not source /etc/profile.d; it scans uwsm/env.d/* under the
-        # XDG config hierarchy (/etc/xdg on NixOS). Drop a fragment there so
-        # the Hyprland session launched via uwsm sees OMARCHY_PATH + the bin
-        # scripts on PATH too. OMARCHY_PATH/TERMINAL mirror
-        # environment.sessionVariables above (BROWSER is intentionally absent
-        # since v4.0.0 — see the sessionVariables note);
-        # OMARCHY_USER_NAME/EMAIL repeat
-        # the environment.d values for upstream parity (default/uwsm/default
-        # carries user identity in the session env too). EDITOR/SUDO_EDITOR
-        # mirror default/bash/envs — env.d is shell, so the upstream `:-`
-        # soft default works verbatim here.
-        environment.etc."xdg/uwsm/env.d/10-omarchy".text = ''
-          # Stable system-profile paths (see environment.sessionVariables
-          # above): re-resolve the active generation at every use, so a
-          # mid-session switch is immediately visible to omarchy-* scripts.
-          export OMARCHY_PATH="/run/current-system/sw/share/omarchy"
-          export PATH="/run/current-system/sw/share/omarchy/agent-wrappers:/run/current-system/sw/share/omarchy/bin:$PATH"
-          export TERMINAL=xdg-terminal-exec
-          export EDITOR="''${EDITOR:-omarchy-launch-editor --inline}"
-          export SUDO_EDITOR="$EDITOR"
-          export OMARCHY_USER_NAME=${lib.escapeShellArg cfg.full_name}
-          export OMARCHY_USER_EMAIL=${lib.escapeShellArg cfg.email_address}
-          export GSETTINGS_SCHEMA_DIR=${lib.escapeShellArg gsettingsSchemaDir}
-          # Issue #60: Nautilus only scans NAUTILUS_4_EXTENSION_DIR for native
-          # extension loaders — without it libnautilus-python.so never loads
-          # and the seeded Python context-menu extensions are dead.
-          export NAUTILUS_4_EXTENSION_DIR=/run/current-system/sw/lib/nautilus/extensions-4'';
+        # uwsm scans uwsm/env.d/* under /etc/xdg so the Hyprland session sees
+        # OMARCHY_PATH, agent-wrappers, identity vars, and consumer hooks.
+        environment.etc."xdg/uwsm/env.d/10-omarchy".text =
+          let
+            extraExports = lib.filterAttrs (_: v: v != null) {
+              OMARCHY_NIX_FLAKE = cfg.flakeDir;
+              OMARCHY_NIX_APPLY_CMD = cfg.commands.apply;
+              OMARCHY_NIX_UPDATE_CMD = cfg.commands.update;
+              OMARCHY_NIX_ROLLBACK_CMD = cfg.commands.rollback;
+              OMARCHY_NIX_PACKAGE_INSTALL_CMD = cfg.commands.packageInstall;
+              OMARCHY_NIX_PACKAGE_REMOVE_CMD = cfg.commands.packageRemove;
+              OMARCHY_NIX_UPDATE_AVAILABLE_CMD = cfg.commands.updateAvailable;
+            };
+          in
+          ''
+            # Stable system-profile paths (see environment.sessionVariables
+            # above): re-resolve the active generation at every use, so a
+            # mid-session switch is immediately visible to omarchy-* scripts.
+            export OMARCHY_PATH="/run/current-system/sw/share/omarchy"
+            export PATH="/run/current-system/sw/share/omarchy/agent-wrappers:/run/current-system/sw/share/omarchy/bin:$PATH"
+            export TERMINAL=xdg-terminal-exec
+            export EDITOR="''${EDITOR:-omarchy-launch-editor --inline}"
+            export SUDO_EDITOR="$EDITOR"
+            export OMARCHY_USER_NAME=${lib.escapeShellArg cfg.full_name}
+            export OMARCHY_USER_EMAIL=${lib.escapeShellArg cfg.email_address}
+            export GSETTINGS_SCHEMA_DIR=${lib.escapeShellArg gsettingsSchemaDir}
+            # Issue #60: Nautilus only scans NAUTILUS_4_EXTENSION_DIR for native
+            # extension loaders — without it libnautilus-python.so never loads
+            # and the seeded Python context-menu extensions are dead.
+            export NAUTILUS_4_EXTENSION_DIR=/run/current-system/sw/lib/nautilus/extensions-4''
+          + lib.concatStringsSep "" (
+            lib.mapAttrsToList (k: v: "\nexport ${k}=${lib.escapeShellArg v}") extraExports
+          );
 
         # Path-adapted user units from pkgs/omarchy.nix ($out/lib/systemd/user).
         # generateUnits (type=user) symlinks systemd.packages' lib/systemd/user

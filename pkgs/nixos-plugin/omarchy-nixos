@@ -1,0 +1,465 @@
+#!/bin/bash
+# omarchy-nix: NixOS generation inspector, state recorder, and action runner
+# for the nixos.system Quickshell plugin and CLI.
+
+set -euo pipefail
+
+OMARCHY_PATH="${OMARCHY_PATH:-/run/current-system/sw/share/omarchy}"
+# shellcheck source=/dev/null
+source "$OMARCHY_PATH/bin/omarchy-nix-pkglib"
+
+PYTHON_BIN="@python3@"
+NIXOS_STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/nixos"
+
+notify_shell() {
+  if command -v omarchy-shell >/dev/null 2>&1; then
+    omarchy-shell nixos.system refresh >/dev/null 2>&1 || true
+  fi
+}
+
+write_run_state() {
+  local action=$1 state=$2 exit_code=$3 started_ms=$4 finished_ms=$5 pid=$6
+  mkdir -p "$NIXOS_STATE_DIR"
+  "$PYTHON_BIN" - "$NIXOS_STATE_DIR/last-run.json" "$action" "$state" "$exit_code" "$started_ms" "$finished_ms" "$pid" <<'PY'
+import json, os, sys, tempfile
+
+dest, action, state, exit_code, started_ms, finished_ms, pid = sys.argv[1:8]
+payload = {
+    "action": action,
+    "state": state,
+    "exitCode": int(exit_code),
+    "startedEpochMs": int(started_ms),
+    "finishedEpochMs": int(finished_ms),
+    "pid": int(pid),
+}
+d = os.path.dirname(dest)
+fd, tmp = tempfile.mkstemp(prefix=".last-run.", dir=d)
+try:
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        json.dump(payload, fh)
+        fh.write("\n")
+    os.replace(tmp, dest)
+except Exception:
+    try:
+        os.unlink(tmp)
+    except OSError:
+        pass
+    raise
+PY
+}
+
+strip_ansi_to_log() {
+  local raw=$1 clean=$2
+  [[ -f $raw ]] || return 0
+  "$PYTHON_BIN" - "$raw" "$clean" <<'PY'
+import os, re, sys, tempfile
+
+raw_path, clean_path = sys.argv[1], sys.argv[2]
+ansi = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*(\x07|\x1b\\)")
+with open(raw_path, "r", encoding="utf-8", errors="replace") as fh:
+    text = fh.read()
+# Handle carriage-return progress bars by keeping the final segment per line.
+lines = []
+for raw_line in text.splitlines():
+    seg = raw_line.split("\r")[-1]
+    lines.append(ansi.sub("", seg))
+# Cap stored log to the last 500 lines so unbounded build logs cannot bloat $HOME.
+if len(lines) > 500:
+    lines = lines[-500:]
+d = os.path.dirname(clean_path)
+fd, tmp = tempfile.mkstemp(prefix=".last-run-log.", dir=d)
+try:
+    with os.fdopen(fd, "w", encoding="utf-8") as out:
+        out.write("\n".join(lines) + ("\n" if lines else ""))
+    os.replace(tmp, clean_path)
+finally:
+    try:
+        os.unlink(raw_path)
+    except OSError:
+        pass
+PY
+}
+
+now_ms() {
+  "$PYTHON_BIN" -c 'import time; print(int(time.time() * 1000))'
+}
+
+cmd_status() {
+  local json_mode=0
+  if [[ ${1:-} == "--json" ]]; then
+    json_mode=1
+  fi
+
+  local flake_dir=""
+  flake_dir=$(resolve_flake_dir 2>/dev/null) || flake_dir=""
+
+  local comin_active=0 comin_deploying=0 upgrade_active=0
+  if command -v systemctl >/dev/null 2>&1; then
+    local st
+    st=$(systemctl is-active comin.service 2>/dev/null || true)
+    [[ $st == "active" || $st == "activating" ]] && comin_active=1
+    st=$(systemctl is-active nixos-upgrade.service 2>/dev/null || true)
+    [[ $st == "active" || $st == "activating" || $st == "reloading" ]] && upgrade_active=1
+  fi
+  if ((comin_active == 1)) && command -v comin >/dev/null 2>&1; then
+    if (comin status --json 2>/dev/null || true) | jq -e '.deployer.is_deploying == true' >/dev/null 2>&1; then
+      comin_deploying=1
+    fi
+  fi
+
+  "$PYTHON_BIN" - "$json_mode" "$flake_dir" "$NIXOS_STATE_DIR" "$comin_active" "$comin_deploying" "$upgrade_active" <<'PY'
+import datetime, glob, json, os, platform, re, sys
+
+json_mode = sys.argv[1] == "1"
+flake_dir = sys.argv[2]
+state_dir = sys.argv[3]
+comin_active = sys.argv[4] == "1"
+comin_deploying = sys.argv[5] == "1"
+upgrade_active = sys.argv[6] == "1"
+
+booted = os.environ.get("OMARCHY_NIX_BOOTED_SYSTEM", "/run/booted-system")
+current = os.environ.get("OMARCHY_NIX_CURRENT_SYSTEM", "/run/current-system")
+profile = os.environ.get("OMARCHY_NIX_SYSTEM_PROFILE", "/nix/var/nix/profiles/system")
+home = os.environ.get("HOME", "")
+
+def real(p):
+    try:
+        return os.path.realpath(p) if os.path.lexists(p) else ""
+    except OSError:
+        return ""
+
+def read_first_line(p):
+    try:
+        with open(p, "r", encoding="utf-8", errors="replace") as fh:
+            return fh.readline().strip()
+    except OSError:
+        return ""
+
+booted_real = real(booted)
+current_real = real(current)
+profile_real = real(profile)
+
+gen_re = re.compile(r"^system-(\d+)-link$")
+
+def gen_from_link(p):
+    try:
+        target = os.readlink(p)
+        m = gen_re.match(os.path.basename(target))
+        if m:
+            return int(m.group(1))
+    except OSError:
+        pass
+    return 0
+
+profile_dir = os.path.dirname(os.path.abspath(profile))
+gen_entries = []
+if os.path.isdir(profile_dir):
+    for name in os.listdir(profile_dir):
+        m = gen_re.match(name)
+        if not m:
+            continue
+        num = int(m.group(1))
+        full = os.path.join(profile_dir, name)
+        target_real = real(full)
+        try:
+            st = os.lstat(full)
+            mtime = int(st.st_mtime)
+        except OSError:
+            mtime = 0
+        ver = read_first_line(os.path.join(full, "nixos-version"))
+        gen_entries.append((num, mtime, target_real, ver))
+
+gen_entries.sort(key=lambda x: x[0], reverse=True)
+
+def find_gen_for_real(target):
+    if not target:
+        return 0
+    for num, _, treal, _ in gen_entries:
+        if treal == target:
+            return num
+    return 0
+
+profile_gen = gen_from_link(profile) or find_gen_for_real(profile_real)
+current_gen = find_gen_for_real(current_real)
+booted_gen = find_gen_for_real(booted_real)
+
+nixos_version = read_first_line(os.path.join(current, "nixos-version"))
+kernel_version = ""
+mods = glob.glob(os.path.join(current, "kernel-modules/lib/modules/*"))
+if mods:
+    kernel_version = os.path.basename(sorted(mods)[0])
+elif os.path.exists(current):
+    kernel_version = platform.release()
+
+booted_kernel = real(os.path.join(booted, "kernel"))
+current_kernel = real(os.path.join(current, "kernel"))
+reboot_flag = os.path.exists(os.path.join(home, ".local/state/omarchy/reboot-required")) if home else False
+
+reboot_required = False
+reboot_reason = ""
+if profile_real and current_real and profile_real != current_real:
+    reboot_required = True
+    reboot_reason = "staged"
+elif booted_kernel and current_kernel and booted_kernel != current_kernel:
+    reboot_required = True
+    reboot_reason = "kernel"
+elif reboot_flag:
+    reboot_required = True
+    reboot_reason = "flag"
+
+ack_ms = 0
+ack_path = os.path.join(state_dir, "ack.txt")
+if os.path.isfile(ack_path):
+    try:
+        ack_ms = int(read_first_line(ack_path) or "0")
+    except ValueError:
+        ack_ms = 0
+
+last_run = {
+    "action": "",
+    "state": "idle",
+    "exitCode": 0,
+    "startedEpochMs": 0,
+    "finishedEpochMs": 0,
+    "logTail": [],
+}
+run_path = os.path.join(state_dir, "last-run.json")
+if os.path.isfile(run_path):
+    try:
+        with open(run_path, "r", encoding="utf-8") as fh:
+            lr = json.load(fh)
+        st = str(lr.get("state", "idle"))
+        pid = int(lr.get("pid", 0) or 0)
+        if st == "running" and pid > 0 and not os.path.exists(f"/proc/{pid}"):
+            st = "failed"
+        last_run.update({
+            "action": str(lr.get("action", "")),
+            "state": st,
+            "exitCode": int(lr.get("exitCode", 0) or (1 if st == "failed" else 0)),
+            "startedEpochMs": int(lr.get("startedEpochMs", 0) or 0),
+            "finishedEpochMs": int(lr.get("finishedEpochMs", 0) or int(lr.get("startedEpochMs", 0) or 0)),
+        })
+    except Exception:
+        pass
+
+log_path = os.path.join(state_dir, "last-run.log")
+if os.path.isfile(log_path):
+    try:
+        with open(log_path, "r", encoding="utf-8", errors="replace") as fh:
+            lines = [ln.rstrip("\n") for ln in fh.readlines() if ln.strip()]
+        last_run["logTail"] = lines[-10:]
+    except OSError:
+        pass
+
+deploying = (last_run["state"] == "running") or comin_deploying or upgrade_active
+
+generations = []
+for num, mtime, treal, ver in gen_entries[:5]:
+    iso = datetime.datetime.fromtimestamp(mtime).strftime("%Y-%m-%d %H:%M") if mtime > 0 else ""
+    generations.append({
+        "number": num,
+        "timestamp": mtime,
+        "isoDate": iso,
+        "nixosVersion": ver,
+        "isCurrent": (num == current_gen and current_gen > 0) or (bool(current_real) and treal == current_real),
+        "isBooted": (num == booted_gen and booted_gen > 0) or (bool(booted_real) and treal == booted_real),
+        "isNextBoot": (num == profile_gen and profile_gen > 0) or (bool(profile_real) and treal == profile_real),
+    })
+
+result = {
+    "nixosVersion": nixos_version,
+    "kernelVersion": kernel_version,
+    "currentGeneration": current_gen,
+    "bootedGeneration": booted_gen,
+    "profileGeneration": profile_gen,
+    "rebootRequired": reboot_required,
+    "rebootReason": reboot_reason,
+    "flakeDir": flake_dir,
+    "deploying": deploying,
+    "cominActive": comin_active,
+    "cominDeploying": comin_deploying,
+    "hasCustomApply": bool(os.environ.get("OMARCHY_NIX_APPLY_CMD", "")),
+    "hasCustomUpdate": bool(os.environ.get("OMARCHY_NIX_UPDATE_CMD", "")),
+    "hasCustomPackageInstall": bool(os.environ.get("OMARCHY_NIX_PACKAGE_INSTALL_CMD", "")),
+    "acknowledgedEpochMs": ack_ms,
+    "lastRun": last_run,
+    "generations": generations,
+}
+
+if json_mode:
+    print(json.dumps(result))
+else:
+    print(f"NixOS {nixos_version or 'unknown'} (Gen #{current_gen})")
+    print(f"Flake:  {flake_dir or '(not configured)'}")
+    print(f"Reboot: {'required (' + reboot_reason + ')' if reboot_required else 'no'}")
+    if deploying:
+        print("Status: build/deploy in progress")
+    elif last_run["state"] != "idle":
+        print(f"Last {last_run['action']}: {last_run['state']} (exit {last_run['exitCode']})")
+PY
+}
+
+cmd_ack() {
+  local ts=${1:-0}
+  [[ $ts =~ ^[0-9]+$ ]] || die "Usage: omarchy-nixos ack <epoch-ms>"
+  mkdir -p "$NIXOS_STATE_DIR"
+  printf '%s\n' "$ts" >"$NIXOS_STATE_DIR/ack.txt.tmp.$$"
+  mv -f "$NIXOS_STATE_DIR/ack.txt.tmp.$$" "$NIXOS_STATE_DIR/ack.txt"
+  notify_shell
+}
+
+cmd_run_recorded() {
+  local action=${1:?Usage: omarchy-nixos run-recorded <apply|rollback|update>}
+  mkdir -p "$NIXOS_STATE_DIR"
+  local started_ms raw_log rc=0
+  started_ms=$(now_ms)
+  raw_log="$NIXOS_STATE_DIR/last-run.raw.$$.log"
+  write_run_state "$action" "running" 0 "$started_ms" 0 "$$"
+  notify_shell
+
+  finish_run() {
+    local exit_status=$?
+    local finished_ms state="succeeded"
+    ((exit_status == 0)) || state="failed"
+    finished_ms=$(now_ms)
+    strip_ansi_to_log "$raw_log" "$NIXOS_STATE_DIR/last-run.log" || true
+    write_run_state "$action" "$state" "$exit_status" "$started_ms" "$finished_ms" 0 || true
+    notify_shell
+    return "$exit_status"
+  }
+  trap finish_run EXIT
+
+  case "$action" in
+    apply)
+      if [[ -n ${OMARCHY_NIX_APPLY_CMD:-} ]]; then
+        log "Applying NixOS configuration..."
+        bash -lc "$OMARCHY_NIX_APPLY_CMD" 2>&1 | tee "$raw_log" || rc=${PIPESTATUS[0]}
+      else
+        local flake_dir
+        flake_dir=$(resolve_flake_dir_or_die)
+        log "Applying NixOS configuration from $flake_dir..."
+        sudo nixos-rebuild switch --flake "$flake_dir" 2>&1 | tee "$raw_log" || rc=${PIPESTATUS[0]}
+      fi
+      ;;
+    rollback)
+      if [[ -n ${OMARCHY_NIX_ROLLBACK_CMD:-} ]]; then
+        log "Rolling back NixOS configuration..."
+        bash -lc "$OMARCHY_NIX_ROLLBACK_CMD" 2>&1 | tee "$raw_log" || rc=${PIPESTATUS[0]}
+      else
+        if [[ -t 0 ]]; then
+          local answer=""
+          read -r -p "Roll back to the previous NixOS system generation? [y/N] " answer
+          case "${answer,,}" in
+            y | yes) ;;
+            *)
+              echo "Rollback cancelled."
+              rm -f "$raw_log"
+              trap - EXIT
+              write_run_state "$action" "idle" 0 0 0 0
+              notify_shell
+              exit 0
+              ;;
+          esac
+        fi
+        log "Rolling back NixOS system generation..."
+        sudo nixos-rebuild switch --rollback 2>&1 | tee "$raw_log" || rc=${PIPESTATUS[0]}
+      fi
+      ;;
+    update)
+      if [[ -n ${OMARCHY_NIX_UPDATE_CMD:-} ]]; then
+        bash -lc "$OMARCHY_NIX_UPDATE_CMD" 2>&1 | tee "$raw_log" || rc=${PIPESTATUS[0]}
+      else
+        local flake_dir rebuild_cmd="${OMARCHY_NIX_REBUILD_CMD:-boot}"
+        flake_dir=$(resolve_flake_dir_or_die)
+        if [[ ${OMARCHY_NIX_SKIP_FLAKE_UPDATE:-} != 1 ]]; then
+          if [[ -w $flake_dir/flake.lock ]] || [[ ! -e $flake_dir/flake.lock && -w $flake_dir ]]; then
+            nix flake update --flake "$flake_dir" 2>&1 | tee -a "$raw_log" || rc=${PIPESTATUS[0]}
+          else
+            sudo nix flake update --flake "$flake_dir" 2>&1 | tee -a "$raw_log" || rc=${PIPESTATUS[0]}
+          fi
+        fi
+        if ((rc == 0)); then
+          sudo nixos-rebuild "$rebuild_cmd" --flake "$flake_dir" 2>&1 | tee -a "$raw_log" || rc=${PIPESTATUS[0]}
+        fi
+      fi
+      ;;
+    *)
+      die "Unknown recorded action: $action"
+      ;;
+  esac
+  exit "$rc"
+}
+
+case "${1:-status}" in
+  status)
+    shift || true
+    cmd_status "$@"
+    ;;
+  ack)
+    shift
+    cmd_ack "$@"
+    ;;
+  run-recorded)
+    shift
+    cmd_run_recorded "$@"
+    ;;
+  apply)
+    if [[ ${OMARCHY_NIXOS_DIRECT:-} == 1 ]]; then
+      cmd_run_recorded apply
+    else
+      exec omarchy-launch-floating-terminal-with-presentation "omarchy-nixos run-recorded apply"
+    fi
+    ;;
+  rollback)
+    if [[ ${OMARCHY_NIXOS_DIRECT:-} == 1 ]]; then
+      cmd_run_recorded rollback
+    else
+      exec omarchy-launch-floating-terminal-with-presentation "omarchy-nixos run-recorded rollback"
+    fi
+    ;;
+  update)
+    exec omarchy-launch-floating-terminal-with-presentation omarchy-update
+    ;;
+  open-packages)
+    exec omarchy-nix-package-install
+    ;;
+  edit-config)
+    flake_dir=""
+    rc=0
+    flake_dir=$(resolve_flake_dir) || rc=$?
+    if ((rc != 0)) || [[ -z $flake_dir ]]; then
+      if command -v omarchy-notification-send >/dev/null 2>&1; then
+        omarchy-notification-send "NixOS Flake Not Found" "Set omarchy.flakeDir in your NixOS configuration." || true
+      fi
+      die "No consumer flake found. Set omarchy.flakeDir in your NixOS configuration."
+    fi
+    exec omarchy-launch-editor "$flake_dir"
+    ;;
+  open-log)
+    log_file="$NIXOS_STATE_DIR/last-run.log"
+    if [[ ! -f $log_file ]]; then
+      if command -v omarchy-notification-send >/dev/null 2>&1; then
+        omarchy-notification-send "NixOS Build Log" "No recorded build log yet." || true
+      fi
+      exit 0
+    fi
+    exec omarchy-launch-editor "$log_file"
+    ;;
+  -h | --help)
+    cat <<'EOF'
+Usage: omarchy-nixos <command>
+
+Commands:
+  status [--json]   Inspect active/booted/staged generations and build state
+  apply             Apply NixOS configuration in a presentation terminal
+  update            Run Omarchy + NixOS update in a presentation terminal
+  rollback          Roll back to the previous NixOS generation
+  open-packages     Open configured package manager or omarchy-nix-search
+  edit-config       Open consumer flake directory in the default editor
+  open-log          Open the last recorded build log
+EOF
+    ;;
+  *)
+    die "Unknown subcommand: $1 (try: omarchy-nixos --help)"
+    ;;
+esac

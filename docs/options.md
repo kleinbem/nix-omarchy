@@ -343,6 +343,51 @@ cannot offer an option this machine cannot evaluate, and the index
 rebuilds when that nixpkgs version changes. Override `nix.nixPath` freely;
 the search then falls back to packages-only until `<nixpkgs>` resolves.
 
+### `omarchy.flakeDir` *(nullOr (strMatching `[^\r\n]+`), default `null`)*
+
+Path to the consumer NixOS flake directory (or its `flake.nix` file),
+exported session-wide as `OMARCHY_NIX_FLAKE` via `/etc/profile`,
+`/etc/environment.d/50-omarchy.conf`, and `/etc/xdg/uwsm/env.d/10-omarchy`.
+Leave `null` to use the runtime discovery fallback (`~/omarchy-nix` →
+`~/Projects/omarchy-nix` → `/etc/nixos`). Empty strings and CR/LF are
+rejected at evaluation time.
+
+### `omarchy.commands.apply` *(nullOr (strMatching `[^\r\n]+`), default `null`)*
+
+Shell command run by `omarchy-nixos apply` in a floating presentation
+terminal (`OMARCHY_NIX_APPLY_CMD`), e.g. `"nh os switch"` or a project
+`just` recipe. `null` runs `sudo nixos-rebuild switch --flake <flakeDir>`.
+
+### `omarchy.commands.update` *(nullOr (strMatching `[^\r\n]+`), default `null`)*
+
+Shell command run by `omarchy-update-system-pkgs` (`OMARCHY_NIX_UPDATE_CMD`)
+during `Update → Omarchy`. `null` runs `nix flake update` followed by
+`sudo nixos-rebuild` against `<flakeDir>`.
+
+### `omarchy.commands.rollback` *(nullOr (strMatching `[^\r\n]+`), default `null`)*
+
+Shell command run by `omarchy-nixos rollback` in a floating presentation
+terminal (`OMARCHY_NIX_ROLLBACK_CMD`). `null` prompts for confirmation and
+runs `sudo nixos-rebuild switch --rollback`.
+
+### `omarchy.commands.packageInstall` *(nullOr (strMatching `[^\r\n]+`), default `null`)*
+
+Shell command run by `Install → Package` and `omarchy-nixos open-packages`
+(`OMARCHY_NIX_PACKAGE_INSTALL_CMD`), e.g. `"uwsm-app -- nix-app-center"`.
+When set, it runs directly without opening an intermediate terminal; `null`
+opens `omarchy-nix-search` in a floating presentation terminal.
+
+### `omarchy.commands.packageRemove` *(nullOr (strMatching `[^\r\n]+`), default `null`)*
+
+Shell command run by `Remove → Package` (`OMARCHY_NIX_PACKAGE_REMOVE_CMD`).
+`null` opens `omarchy-nix-remove` in a floating presentation terminal.
+
+### `omarchy.commands.updateAvailable` *(nullOr (strMatching `[^\r\n]+`), default `null`)*
+
+Optional probe command run by `omarchy-update-available`
+(`OMARCHY_NIX_UPDATE_AVAILABLE_CMD`). Exit status `0` shows the bar's
+pending-update icon; `null` always exits `1`.
+
 ## System
 
 ### `omarchy.binfmtEmulatedSystems` *(listOf str, default `[]`)*

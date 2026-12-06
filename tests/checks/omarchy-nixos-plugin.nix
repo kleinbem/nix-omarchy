@@ -1,0 +1,209 @@
+# Behavioral and packaging tests for the bundled omarchy.nixos shell plugin,
+# bin/omarchy-nixos, the package-command dispatchers, and omarchy.commands.*
+# session environment wiring.
+{
+  self,
+  nixpkgs,
+  pkgs,
+  system,
+  ...
+}:
+let
+  inherit (pkgs) lib;
+  omarchyPkg = self.packages.${system}.omarchy;
+  mkConfig =
+    extra:
+    (nixpkgs.lib.nixosSystem {
+      inherit pkgs;
+      modules = [
+        self.nixosModules.default
+        {
+          omarchy.enable = true;
+          system.stateVersion = "26.05";
+        }
+        extra
+      ];
+    }).config;
+
+  defaultCfg = mkConfig { };
+  hookedCfg = mkConfig {
+    omarchy.flakeDir = "/srv/my-flake";
+    omarchy.commands = {
+      apply = ''cd '/srv/my-flake' && just dev::apply "$HOME"'';
+      update = "nh os switch --update";
+      rollback = "nh os rollback";
+      packageInstall = "uwsm-app -- nix-app-center";
+      packageRemove = "uwsm-app -- nix-app-center --installed";
+      updateAvailable = "test -f /tmp/pending";
+    };
+  };
+
+  defaultEnvd = defaultCfg.environment.etc."environment.d/50-omarchy.conf".text;
+  hookedEnvd = hookedCfg.environment.etc."environment.d/50-omarchy.conf".text;
+  hookedUwsm = hookedCfg.environment.etc."xdg/uwsm/env.d/10-omarchy".text;
+in
+assert !(lib.hasInfix "OMARCHY_NIX_FLAKE" defaultEnvd);
+assert !(lib.hasInfix "OMARCHY_NIX_APPLY_CMD" defaultEnvd);
+assert lib.hasInfix ''OMARCHY_NIX_FLAKE="/srv/my-flake"'' hookedEnvd;
+assert lib.hasInfix ''OMARCHY_NIX_APPLY_CMD="cd '/srv/my-flake' && just dev::apply \"$$HOME\""''
+  hookedEnvd;
+assert lib.hasInfix "OMARCHY_NIX_PACKAGE_INSTALL_CMD=" hookedUwsm;
+assert lib.hasInfix "export OMARCHY_NIX_ROLLBACK_CMD=" hookedCfg.environment.extraInit;
+pkgs.runCommand "omarchy-nixos-plugin-check"
+  {
+    nativeBuildInputs = [
+      pkgs.jq
+      pkgs.nodejs
+      pkgs.python3
+    ];
+  }
+  ''
+    set -euo pipefail
+    fail() { echo "FAIL: $*" >&2; exit 1; }
+
+    root=${omarchyPkg}/share/omarchy
+    plugin="$root/shell/plugins/panels/nixos"
+    bin="$root/bin"
+
+    # 1. Plugin packaging: regular files only (no symlinks inside plugin dir),
+    # omarchy-plugin-validate passes, and explicit Text.PlainText on every Text {} block.
+    [[ -d "$plugin" ]] || fail "missing plugin directory: $plugin"
+    symlinks=$(find "$plugin" -type l)
+    [[ -z "$symlinks" ]] || fail "symlinks inside plugin dir break omarchy plugin validate: $symlinks"
+
+    PATH="${pkgs.jq}/bin:${pkgs.findutils}/bin:$PATH" "$bin/omarchy-plugin-validate" "$plugin" ||
+      fail "omarchy-plugin-validate failed on $plugin"
+
+    jq -e '.id == "nixos.system" and (.kinds | index("panel")) != null and (.kinds | index("bar-widget")) != null' \
+      "$plugin/manifest.json" >/dev/null || fail "bad manifest.json"
+
+    python3 - "$plugin/BarWidget.qml" "$plugin/Panel.qml" <<'PY'
+    import re, sys
+    for path in sys.argv[1:]:
+        text = open(path, encoding="utf-8").read()
+        for m in re.finditer(r"\bText\s*\{", text):
+            # Extract balanced braces for this Text block and require PlainText.
+            depth, i = 0, m.end() - 1
+            while i < len(text):
+                if text[i] == "{":
+                    depth += 1
+                elif text[i] == "}":
+                    depth -= 1
+                    if depth == 0:
+                        block = text[m.start():i + 1]
+                        if "textFormat: Text.PlainText" not in block:
+                            raise SystemExit(f"{path}: Text block missing Text.PlainText:\n{block}")
+                        break
+                i += 1
+    PY
+
+    # 2. Model.js markup neutralization and JSON bounding.
+    node - "$plugin/Model.js" <<'JS'
+    const fs = require("fs");
+    const vm = require("vm");
+    const src = fs.readFileSync(process.argv[2], "utf8").replace(/^\.pragma\s+library\s*/m, "");
+    const ctx = {};
+    vm.runInNewContext(src, ctx);
+    const sanitized = ctx.plainSafe('<img src="https://evil.invalid/x">&\nnext');
+    if (sanitized.includes("<") || sanitized.includes(">") || sanitized.includes("&") || sanitized.includes("\n")) {
+      throw new Error("plainSafe left markup/newline intact: " + sanitized);
+    }
+    const st = ctx.parseStatus(JSON.stringify({
+      nixosVersion: "26.05",
+      currentGeneration: 42,
+      rebootRequired: false,
+      acknowledgedEpochMs: 100,
+      lastRun: { action: "apply", state: "succeeded", finishedEpochMs: 200, logTail: ["a", "b"] },
+      generations: [{ number: 42, isoDate: "2026-12-06 12:00", nixosVersion: "26.05", isCurrent: true }]
+    }));
+    if (!ctx.isUnreadSuccess(st)) throw new Error("expected unread success");
+    st.acknowledgedEpochMs = 200;
+    if (ctx.isUnreadSuccess(st)) throw new Error("expected acknowledged success to clear");
+    JS
+
+    # 3. omarchy-nixos status --json against synthetic system links.
+    export HOME="$TMPDIR/home"
+    export XDG_STATE_HOME="$HOME/.local/state"
+    export OMARCHY_PATH="$root"
+    export PATH="$bin:$PATH"
+    mkdir -p "$HOME" "$TMPDIR/flake" "$TMPDIR/profiles" "$TMPDIR/k1" "$TMPDIR/k2"
+    : >"$TMPDIR/flake/flake.nix"
+    : >"$TMPDIR/k1/bzImage"
+    : >"$TMPDIR/k2/bzImage"
+
+    mkdir -p "$TMPDIR/store-g11" "$TMPDIR/store-g12" "$TMPDIR/store-g13"
+    echo "26.05.1111" >"$TMPDIR/store-g11/nixos-version"
+    echo "26.05.2222" >"$TMPDIR/store-g12/nixos-version"
+    echo "26.05.3333" >"$TMPDIR/store-g13/nixos-version"
+    ln -s ../k1/bzImage "$TMPDIR/store-g11/kernel"
+    ln -s ../k1/bzImage "$TMPDIR/store-g12/kernel"
+    ln -s ../k2/bzImage "$TMPDIR/store-g13/kernel"
+
+    ln -s "$TMPDIR/store-g11" "$TMPDIR/profiles/system-11-link"
+    ln -s "$TMPDIR/store-g12" "$TMPDIR/profiles/system-12-link"
+    ln -s "$TMPDIR/store-g13" "$TMPDIR/profiles/system-13-link"
+    ln -s system-12-link "$TMPDIR/profiles/system"
+
+    run_status() {
+      OMARCHY_NIX_FLAKE="$TMPDIR/flake" \
+        OMARCHY_NIX_BOOTED_SYSTEM="$1" \
+        OMARCHY_NIX_CURRENT_SYSTEM="$2" \
+        OMARCHY_NIX_SYSTEM_PROFILE="$TMPDIR/profiles/system" \
+        "$bin/omarchy-nixos" status --json
+    }
+
+    # Clean booted == current == profile (gen 12)
+    s1=$(run_status "$TMPDIR/store-g12" "$TMPDIR/store-g12")
+    jq -e '.currentGeneration == 12 and .rebootRequired == false and (.generations | length) == 3 and .generations[0].number == 13' <<<"$s1" >/dev/null ||
+      fail "clean status mismatch: $s1"
+
+    # Staged boot generation (profile -> 13, current -> 12)
+    ln -sfn system-13-link "$TMPDIR/profiles/system"
+    s2=$(run_status "$TMPDIR/store-g12" "$TMPDIR/store-g12")
+    jq -e '.rebootRequired == true and .rebootReason == "staged" and .profileGeneration == 13' <<<"$s2" >/dev/null ||
+      fail "staged status mismatch: $s2"
+
+    # Kernel update after live switch (booted -> 12 [k1], current & profile -> 13 [k2])
+    s3=$(run_status "$TMPDIR/store-g12" "$TMPDIR/store-g13")
+    jq -e '.rebootRequired == true and .rebootReason == "kernel" and .currentGeneration == 13' <<<"$s3" >/dev/null ||
+      fail "kernel status mismatch: $s3"
+
+    # 4. Recorded apply, ANSI stripping, failure capture, and ack.
+    OMARCHY_NIXOS_DIRECT=1 OMARCHY_NIX_APPLY_CMD=$'printf "\\e[32mapplied-ok\\e[0m\\n"' \
+      "$bin/omarchy-nixos" apply >/dev/null
+    s4=$(run_status "$TMPDIR/store-g13" "$TMPDIR/store-g13")
+    jq -e '.lastRun.state == "succeeded" and .lastRun.action == "apply" and (.lastRun.logTail | index("applied-ok")) != null' <<<"$s4" >/dev/null ||
+      fail "recorded apply success mismatch: $s4"
+    fin=$(jq -r '.lastRun.finishedEpochMs' <<<"$s4")
+    "$bin/omarchy-nixos" ack "$fin"
+    s4_ack=$(run_status "$TMPDIR/store-g13" "$TMPDIR/store-g13")
+    jq -e --argjson fin "$fin" '.acknowledgedEpochMs == $fin' <<<"$s4_ack" >/dev/null ||
+      fail "ack mismatch: $s4_ack"
+
+    rc=0
+    OMARCHY_NIXOS_DIRECT=1 OMARCHY_NIX_APPLY_CMD='echo apply-boom; exit 7' \
+      "$bin/omarchy-nixos" apply >/dev/null 2>&1 || rc=$?
+    [[ $rc == 7 ]] || fail "expected exit 7 from failed apply, got $rc"
+    s5=$(run_status "$TMPDIR/store-g13" "$TMPDIR/store-g13")
+    jq -e '.lastRun.state == "failed" and .lastRun.exitCode == 7 and (.lastRun.logTail | index("apply-boom")) != null' <<<"$s5" >/dev/null ||
+      fail "recorded apply failure mismatch: $s5"
+
+    # 5. Package / update / update-available command hooks.
+    got_install=$(OMARCHY_NIX_PACKAGE_INSTALL_CMD='printf pkg-install-hook' "$bin/omarchy-nix-package-install")
+    [[ $got_install == "pkg-install-hook" ]] || fail "packageInstall hook: $got_install"
+
+    got_remove=$(OMARCHY_NIX_PACKAGE_REMOVE_CMD='printf pkg-remove-hook' "$bin/omarchy-nix-package-remove")
+    [[ $got_remove == "pkg-remove-hook" ]] || fail "packageRemove hook: $got_remove"
+
+    if "$bin/omarchy-update-available" >/dev/null 2>&1; then
+      fail "default omarchy-update-available must exit non-zero"
+    fi
+    OMARCHY_NIX_UPDATE_AVAILABLE_CMD='exit 0' "$bin/omarchy-update-available" ||
+      fail "updateAvailable hook exit 0 did not propagate"
+
+    got_upd=$(OMARCHY_NIX_UPDATE_CMD='printf custom-update-ran' "$bin/omarchy-update-system-pkgs")
+    grep -q "custom-update-ran" <<<"$got_upd" || fail "update hook did not run: $got_upd"
+
+    echo "omarchy-nixos-plugin check OK"
+    touch "$out"
+  ''
