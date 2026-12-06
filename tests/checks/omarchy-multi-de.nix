@@ -4,8 +4,6 @@
 #   ConditionEnvironment=XDG_SESSION_DESKTOP=Hyprland so GNOME/KDE sessions
 #   never start Omarchy daemons; the display-manager entry labels the session
 #   "Omarchy (Hyprland)".
-# - Package: omarchy-startup cursor theme carries an index.theme fallback so
-#   Hyprland cold-starts do not dereference NULL before ~/.icons/default exists.
 # - Sandbox execution: default-keyring.sh, xcompose.sh, theme.sh,
 #   first-run/gnome-theme.sh, first-run/enable-user-units.sh, and
 #   bin/omarchy-provision-user preserve existing GNOME/Home Manager state.
@@ -49,7 +47,7 @@ assert
 assert
   sessionPkg != null
   || throw "omarchy-multi-de: hyprland-uwsm missing from displayManager.sessionPackages";
-pkgs.runCommand "omarchy-multi-de-check" { } ''
+pkgs.runCommand "omarchy-multi-de-check" { nativeBuildInputs = [ pkgs.jq ]; } ''
   set -euo pipefail
   fail() { echo "FAIL: $*" >&2; exit 1; }
 
@@ -63,14 +61,10 @@ pkgs.runCommand "omarchy-multi-de-check" { } ''
     chmod +x "$dst"
   }
 
-  # 1. Session desktop entry + cold-start cursor index.theme fallback.
+  # 1. Session desktop entry.
   session_file=${sessionPkg}/share/wayland-sessions/hyprland-uwsm.desktop
   grep -qx 'Name=Omarchy (Hyprland)' "$session_file" || fail "hyprland-uwsm.desktop missing Name=Omarchy (Hyprland)"
   grep -qx 'DesktopNames=Hyprland' "$session_file" || fail "hyprland-uwsm.desktop missing DesktopNames=Hyprland"
-
-  cursor_index=$ROOT/default/hypr/cursors/omarchy-startup/index.theme
-  [[ -f $cursor_index ]] || fail "omarchy-startup/index.theme missing"
-  grep -qx 'Inherits=default' "$cursor_index" || fail "omarchy-startup/index.theme missing Inherits=default"
 
   # 2. default-keyring.sh: preserves GNOME login.keyring; seeds empty HOME.
   H=$TMPDIR/keyring-gnome
@@ -108,9 +102,11 @@ pkgs.runCommand "omarchy-multi-de-check" { } ''
   mkdir -p "$STUB"
   export LOG=$TMPDIR/calls.log
 
+  mkstub "$STUB/omarchy-theme-default" 'echo "Tokyo Night"'
   mkstub "$STUB/omarchy-theme-set" 'printf "theme-set dbus=%s arg=%s\n" "''${DBUS_SESSION_BUS_ADDRESS-<unset>}" "$*" >>"$LOG"'
   mkstub "$STUB/omarchy-theme-set-pi" 'exit 0'
   mkstub "$STUB/omarchy-theme-set-fcitx5" 'exit 0'
+  mkstub "$STUB/omarchy-theme-set-qt" 'exit 0'
   mkstub "$STUB/dconf" '
     case "$2" in
       /org/gnome/desktop/interface/gtk-theme) echo "'"'"'Adwaita'"'"'" ;;
@@ -187,12 +183,12 @@ pkgs.runCommand "omarchy-multi-de-check" { } ''
       bash -euo pipefail "$PROV_ROOT/bin/omarchy-provision-user" --force >/dev/null
   }
 
-  # 6a. Fresh HOME + chromium present -> sets chromium.desktop + HEY.desktop, links skills (not omarchy-app).
+  # 6a. Fresh HOME + browser present -> sets google-chrome.desktop mime defaults, links skills (not omarchy-app).
   H=$TMPDIR/prov-fresh
   mkdir -p "$H/Desktop" "$H/Templates"
   run_provision CHROMIUM_PRESENT=1 ACTIVE_MAILTO=""
-  grep -qx 'xdg-settings set default-web-browser chromium.desktop' "$LOG" || fail "fresh HOME missed default-web-browser"
-  grep -qx 'xdg-mime default HEY.desktop x-scheme-handler/mailto' "$LOG" || fail "fresh HOME missed HEY mailto"
+  grep -qx 'xdg-mime default google-chrome.desktop text/html x-scheme-handler/http x-scheme-handler/https x-scheme-handler/about x-scheme-handler/unknown' "$LOG" ||
+    fail "fresh HOME missed google-chrome.desktop mime default"
   [[ ! -d $H/Desktop && ! -d $H/Templates ]] || fail "fresh HOME did not collapse empty Desktop/Templates"
   [[ ! -e $H/.gemini/config/skills/omarchy-app ]] || fail "provision-user linked retired omarchy-app skill"
   [[ -L $H/.gemini/config/skills/omarchy ]] || fail "provision-user did not link omarchy skill"

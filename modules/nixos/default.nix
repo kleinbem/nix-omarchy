@@ -24,7 +24,7 @@
 let
   cfg = config.omarchy;
   # Block F wires the SDDM theme only while SDDM is the display manager.
-  sddmEnabled = config.services.displayManager.sddm.enable;
+  greetdEnabled = config.services.greetd.enable;
 
   # Validators/serializers for user-controlled option values:
   # Lua string escaping for monitors.lua and environment.d(5) escaping for
@@ -955,12 +955,19 @@ in
         # same gap). Arch enables upower transitively on a desktop install.
         services.upower.enable = lib.mkDefault true;
 
-        # udiskie automount: no module unit. Upstream's
-        # default/hypr/autostart.lua already launches
-        # `udiskie --automount --no-notify --no-tray` at session start; a
-        # second instance (a user service with udiskie's default flags)
-        # doubled mounts and notifications. The package stays in
-        # runtimeDeps so the autostart line resolves on PATH.
+        # udiskie automount: upstream v4.6.0 dropped udiskie from
+        # default/hypr/autostart.lua, so the module runs a single Hyprland-
+        # scoped user unit for automounting.
+        systemd.user.services.udiskie = {
+          description = "udiskie automount daemon";
+          wantedBy = [ "graphical-session.target" ];
+          partOf = [ "graphical-session.target" ];
+          unitConfig.ConditionEnvironment = "XDG_SESSION_DESKTOP=Hyprland";
+          serviceConfig = {
+            ExecStart = "${lib.getExe' pkgs.udiskie "udiskie"} --automount --no-notify --no-tray";
+            Restart = "on-failure";
+          };
+        };
 
         # zram swap (upstream parity): default/systemd/zram-generator.conf.d/
         # 90-omarchy.conf — full-RAM zram device, zstd (~3:1, so ~1/3 RAM in
@@ -1187,14 +1194,6 @@ in
           source = "${cfg.package}/share/omarchy/etc/xdg/kitty/kitty.conf";
         };
 
-        # mpv system defaults (upstream etc/mpv/mpv.conf, 33783b1): hardware
-        # decoding through the reliable-decoders list with software fallback.
-        # mpv reads /etc/mpv/mpv.conf as its system config; ~/.config/mpv
-        # keeps overriding it.
-        environment.etc."mpv/mpv.conf" = lib.mkIf (cfg.package != null) {
-          source = "${cfg.package}/share/omarchy/etc/mpv/mpv.conf";
-        };
-
         # Omarchy's own XKB option (upstream etc/xkb, 33783b1): Caps Lock
         # stays Caps Lock and Shift + Caps Lock becomes Compose — stock XKB
         # has no such option, so the rules file includes the system rules
@@ -1359,10 +1358,11 @@ in
         # (block G).
         services.displayManager.defaultSession = lib.mkOverride 1100 "hyprland-uwsm";
 
-        # Default SDDM (omarchy applies its login theme + Hyprland greeter
-        # in the (D) block below; this just enables the display manager).
-        # mkDefault so a consumer can swap in another display manager.
-        services.displayManager.sddm.enable = lib.mkDefault true;
+        # Default greetd (omarchy applies its login screen greeter in the (F)
+        # block below; this just enables the display manager).
+        # mkDefault so a consumer can swap in another display manager, and
+        # gated on cfg.package != null so greetd isn't enabled without a command.
+        services.greetd.enable = lib.mkIf (cfg.package != null) (lib.mkDefault true);
 
         # PipeWire needs the daemon enabled to actually run; the package alone
         # is not enough. Keep this here so audio works out of the box.
@@ -1428,54 +1428,57 @@ in
         };
       })
 
-      # (F) SDDM login theme + Hyprland greeter config.
-      # The theme package installs to $out/share/sddm/themes/omarchy/ (SDDM
-      # discovers it via $XDG_DATA_DIRS) and ships the greeter Hyprland Lua
-      # config at $out/share/sddm/hyprland.lua. We set the theme name and
-      # point the Wayland greeter CompositorCommand at Hyprland with that
-      # config, matching the live reference box (start-hyprland -- --config
-      # /usr/share/sddm/hyprland.lua). Only while SDDM is the display
-      # manager: a consumer who swaps it out (block D enables it with
-      # mkDefault) gets no SDDM theme package or /share/sddm link.
-      (lib.mkIf (cfg.sddm.theme && cfg.sddmPackage != null && sddmEnabled) {
-        services.displayManager.sddm.theme = "omarchy";
-        environment.systemPackages = [ cfg.sddmPackage ];
-
-        # SDDM needs the theme on its data path; ensure /share/sddm is linked.
-        environment.pathsToLink = [ "/share/sddm" ];
-
-        # Run the Wayland greeter under Hyprland using the vendored minimal
-        # config. nixpkgs renders sddm.conf's Wayland.CompositorCommand from
-        # the internal sddm.wayland.compositorCommand (its default is the
-        # weston/kwin command picked by sddm.wayland.compositor); mkDefault
-        # there, so a consumer's own compositorCommand or
-        # sddm.settings.Wayland.CompositorCommand wins. The greeter config
-        # disables the Hyprland logo/splash and animations.
-        services.displayManager.sddm.wayland.enable = lib.mkDefault true;
-        services.displayManager.sddm.wayland.compositorCommand =
-          lib.mkDefault "Hyprland --config ${cfg.sddmPackage}/share/sddm/hyprland.lua";
-      })
-
-      # (G) Optional SDDM autologin (LUKS-aware single-password UX).
-      # When omarchy.autologin.user is set, configure the NixOS display-manager
-      # autoLogin options — NOT sddm.settings.AutoLogin (which the SDDM module
-      # ignores; the [AutoLogin] section is emitted only from
-      # services.displayManager.autoLogin.{enable,user}). Land autologin in the
-      # uwsm-managed Hyprland session via defaultSession so it does not fall
-      # through to the bare hyprland.desktop entry (mkDefault here, above
-      # block D's lower-priority default: autologin into omarchy must not
-      # silently follow another desktop's default). Typical use: an encrypted
-      # (LUKS) install where the user already unlocked the disk at boot, so a
-      # second SDDM prompt is redundant.
-      (lib.mkIf (cfg.autologin.user != null) {
-        services.displayManager.autoLogin = {
-          enable = true;
-          user = cfg.autologin.user;
+      # (F) greetd login screen (default/splash/greeter).
+      # Upstream v4.6.0 replaced SDDM with greetd + default/splash/greeter.
+      # Only while greetd is enabled: a consumer who swaps it out (block D
+      # enables it with mkDefault) keeps their own display manager settings.
+      (lib.mkIf (cfg.package != null && greetdEnabled) {
+        services.greetd.settings.default_session = {
+          command = lib.mkDefault (
+            if cfg.autologin.user != null then
+              "${cfg.package}/share/omarchy/default/splash/greeter ${cfg.autologin.user}"
+            else
+              "${cfg.package}/share/omarchy/default/splash/greeter"
+          );
+          user = lib.mkDefault "greeter";
         };
-        services.displayManager.defaultSession = lib.mkDefault "hyprland-uwsm";
-        # mkDefault: a consumer's relogin = false must not conflict.
-        services.displayManager.sddm.autoLogin.relogin = lib.mkDefault true;
+
+        # Match upstream etc/pam.d/omarchy-login: set XDG_SESSION_TYPE=wayland
+        # and XDG_SESSION_DESKTOP=Hyprland before pam_systemd registers the
+        # session with logind (greetd itself sets neither).
+        security.pam.services.greetd.rules.session.omarchy-wayland = {
+          order = config.security.pam.services.greetd.rules.session.systemd.order - 1;
+          control = "required";
+          modulePath = "${config.security.pam.package}/lib/security/pam_env.so";
+          settings = {
+            conffile = "${cfg.package}/share/omarchy/default/splash/login-session.env";
+            readenv = 0;
+          };
+        };
       })
+
+      # (G) Optional autologin (LUKS-aware single-password UX).
+      # When omarchy.autologin.user is set and greetd is enabled, configure
+      # greetd's initial_session to launch default/splash/login-session.
+      # When another display manager is used instead, fall back to
+      # services.displayManager.autoLogin.
+      (lib.mkIf (cfg.autologin.user != null) (
+        lib.mkMerge [
+          (lib.mkIf (cfg.package != null && greetdEnabled) {
+            services.greetd.settings.initial_session = {
+              command = lib.mkDefault "${cfg.package}/share/omarchy/default/splash/login-session";
+              user = lib.mkDefault cfg.autologin.user;
+            };
+          })
+          (lib.mkIf (!greetdEnabled) {
+            services.displayManager.autoLogin = {
+              enable = true;
+              user = cfg.autologin.user;
+            };
+            services.displayManager.defaultSession = lib.mkDefault "hyprland-uwsm";
+          })
+        ]
+      ))
 
       # (H) Enable the path-adapted systemd user units declaratively.
       # Upstream's install/user/first-run/enable-user-units.sh runs

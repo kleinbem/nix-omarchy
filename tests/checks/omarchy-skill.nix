@@ -105,17 +105,17 @@ pkgs.runCommand "omarchy-skill-check" { nativeBuildInputs = [ pkgs.jq ]; } ''
   export HOME="$TMPDIR/skill-home"
   export OMARCHY_PATH=${omarchyPath}
   mkdir -p "$HOME/.hermes/profiles/work/skills"
-  [[ -d $OMARCHY_PATH/default/agents/skills/omarchy-app ]]
   bash "$OMARCHY_PATH/migrations/1787843905.sh"
   for skills_dir in "$HOME/.hermes/skills" "$HOME/.hermes/profiles/work/skills"; do
-    for name in omarchy diagnose-crash; do
+    for name in omarchy omarchy-diagnose-crash; do
       [[ -L $skills_dir/$name ]]
       [[ $(readlink -f "$skills_dir/$name") == "$OMARCHY_PATH/default/agents/skills/$name" ]]
     done
     cmp ${sourceSkill} "$skills_dir/omarchy/SKILL.md"
-    cmp ${inputs.omarchy-src}/default/agents/skills/diagnose-crash/SKILL.md \
-      "$skills_dir/diagnose-crash/SKILL.md"
+    cmp ${inputs.omarchy-src}/default/agents/skills/omarchy-diagnose-crash/SKILL.md \
+      "$skills_dir/omarchy-diagnose-crash/SKILL.md"
     [[ ! -e $skills_dir/omarchy-app && ! -L $skills_dir/omarchy-app ]]
+    [[ ! -e $skills_dir/omarchy-make-app && ! -L $skills_dir/omarchy-make-app ]]
   done
   jq -e '."1790702606.sh" == "skip"' "$OMARCHY_PATH/migrations-nix.json" >/dev/null
 

@@ -40,6 +40,7 @@ let
   supportPath = pkgs.lib.makeBinPath [
     pkgs.bash
     pkgs.coreutils
+    pkgs.gnugrep
     pkgs.jq
     pkgs.util-linux
   ];
@@ -141,19 +142,35 @@ pkgs.runCommand "omarchy-agent-accounts-check" { nativeBuildInputs = [ pkgs.pyth
 
       # Switching the registry inside a running Main session must not switch
       # its child. A fresh invocation must pick up the newly selected Work.
+      # Claude uses the seated ~/.claude model (implicit home, empty pin) while
+      # Codex and Grok point their provider home env at the account store.
       main = probe(provider, "--switch-and-spawn", accounts[provider]["id"])
       assert main["child"]["home"] is None and main["child"]["pin"] == "", main
       selected = probe(provider)
-      assert selected["home"] == accounts[provider]["home"] and selected["pin"] == selected["home"], selected
-      assert run(["omarchy-agent-account-home", provider]).stdout.strip() == selected["home"]
+      if provider == "claude":
+          assert selected["home"] is None and selected["pin"] == "", selected
+          assert selected["effectiveHome"] == str(home / ".claude"), selected
+          assert run(["omarchy-agent-account-home", provider]).stdout.strip() == ""
+      else:
+          assert selected["home"] == accounts[provider]["home"] and selected["pin"] == selected["home"], selected
+          assert run(["omarchy-agent-account-home", provider]).stdout.strip() == selected["home"]
 
       # A running selected account also stays pinned when new sessions switch
       # back to Main. Explicit provider homes always override the registry.
       pinned = probe(provider, "--switch-and-spawn", "main")
-      assert pinned["child"]["home"] == accounts[provider]["home"], pinned
-      assert pinned["child"]["pin"] == accounts[provider]["home"], pinned
+      if provider == "claude":
+          assert pinned["child"]["home"] is None and pinned["child"]["pin"] == "", pinned
+      else:
+          assert pinned["child"]["home"] == accounts[provider]["home"], pinned
+          assert pinned["child"]["pin"] == accounts[provider]["home"], pinned
       fresh_main = probe(provider)
-      assert fresh_main["home"] is None and fresh_main["pin"] == "", fresh_main
+      if provider == "claude":
+          # Switching while `claude` is running leaves Work seated in ~/.claude
+          # and points new Main sessions at .primary.
+          expected_primary = str(Path(os.environ["XDG_STATE_HOME"]) / "omarchy/agents/accounts/claude/.primary")
+          assert fresh_main["home"] == expected_primary and fresh_main["pin"] == expected_primary, fresh_main
+      else:
+          assert fresh_main["home"] is None and fresh_main["pin"] == "", fresh_main
       state("use", provider, accounts[provider]["id"])
       explicit = str(root / ("explicit " + provider))
       pin_env = "OMARCHY_AGENT_" + provider.upper() + "_HOME"

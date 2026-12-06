@@ -67,7 +67,7 @@
 
       # No display manager in this test (see tests/desktop.nix for why SDDM
       # is disabled rather than driven headlessly).
-      services.displayManager.sddm.enable = false;
+      services.greetd.enable = false;
     };
 
   testScript = ''

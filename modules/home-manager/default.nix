@@ -326,7 +326,6 @@ in
           ${seedStub effPkg "fcitx5/conf/clipboard.conf"}
           ${seedStub effPkg "fcitx5/conf/xcb.conf"}
           ${seedStubFrom fcitx5WaylandConf "fcitx5/conf/wayland.conf"}
-          ${seedStub effPkg "imv/config"}
           ${seedStub effPkg "wireplumber/wireplumber.conf.d/bluetooth-a2dp-autoconnect.conf"}
           ${seedStub effPkg "wireplumber/wireplumber.conf.d/kef-lsx-no-suspend.conf"}
 
@@ -483,6 +482,7 @@ in
                 PATH="$omarchy_pkg/bin:${
                   lib.makeBinPath [
                     pkgs.gawk
+                    pkgs.imagemagick
                     pkgs.util-linux
                   ]
                 }:$PATH" \
@@ -536,7 +536,15 @@ in
         home.activation.omarchyDefaultBrowser = lib.hm.dag.entryAfter [ "linkGeneration" ] (
           lib.optionalString (!hmManages ".config/mimeapps.list") (
             let
-              xdgSettings = "${pkgs.coreutils}/bin/env -u BROWSER ${pkgs.xdg-utils}/bin/xdg-settings";
+              xdgSettings = "${pkgs.coreutils}/bin/env -u BROWSER PATH=${
+                pkgs.lib.makeBinPath [
+                  pkgs.xdg-utils
+                  pkgs.coreutils
+                  pkgs.gnugrep
+                  pkgs.gnused
+                  pkgs.gawk
+                ]
+              }:$PATH XDG_DATA_DIRS=/run/current-system/sw/share\${XDG_DATA_DIRS:+:$XDG_DATA_DIRS} ${pkgs.xdg-utils}/bin/xdg-settings";
             in
             ''
               if omarchy_default_browser="$(${xdgSettings} get default-web-browser 2>/dev/null)"; then

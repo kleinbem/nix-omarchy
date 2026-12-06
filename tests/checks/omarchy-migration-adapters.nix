@@ -36,7 +36,7 @@ pkgs.runCommand "omarchy-migration-adapters-check" { } ''
   NVIM_LUALINE=${nvimPkg}/share/omarchy-nvim/config/lua/plugins/lualine-transparent.lua
   EXT=/run/current-system/sw/share/omarchy/default/chromium/extensions
 
-  tested="1780517689.sh 1781587663.sh 1784401744.sh 1787580187.sh 1788996284.sh 1789764927.sh 1791723398.sh 1791935188.sh 1793477875.sh"
+  tested="1780517689.sh 1781587663.sh 1784401744.sh 1787580187.sh 1788996284.sh 1789764927.sh 1791723398.sh 1791935188.sh 1793477875.sh 1794341736.sh 1794390043.sh 1795778751.sh"
   [[ $(ls "$A" | sort | xargs) == "$tested" ]] ||
     fail "adapters changed ($(ls "$A" | xargs)); add their cases to this check"
 
@@ -376,6 +376,47 @@ pkgs.runCommand "omarchy-migration-adapters-check" { } ''
   grep -q 'Preserving read-only' "$TMPDIR/run.log" ||
     fail "1793477875 skipped a read-only bindings.lua silently"
   echo "1793477875 OK"
+
+  # --- 1794341736: nvim editor state + mimeapps preserve read-only links ---
+  fresh editor-ro-link
+  dotlink "$H/.config/mimeapps.list" '[Default Applications]' ro
+  run 1794341736.sh "$NO_NVIM"
+  [[ $(cat "$H/.local/state/omarchy/defaults/editor") == "nvim" ]] ||
+    fail "1794341736 did not write defaults/editor"
+  is_link "$H/.config/mimeapps.list"
+  [[ $(cat "$H/.config/mimeapps.list") == '[Default Applications]' ]] ||
+    fail "1794341736 modified a read-only symlinked mimeapps.list"
+  grep -q 'Preserving read-only' "$TMPDIR/run.log" ||
+    fail "1794341736 skipped a read-only mimeapps.list silently"
+  echo "1794341736 OK"
+
+  # --- 1794390043: editor mimetypes preserve read-only links ---
+  fresh editor-mime-ro-link
+  dotlink "$H/.config/mimeapps.list" '[Default Applications]' ro
+  run 1794390043.sh "$NO_NVIM"
+  is_link "$H/.config/mimeapps.list"
+  [[ $(cat "$H/.config/mimeapps.list") == '[Default Applications]' ]] ||
+    fail "1794390043 modified a read-only symlinked mimeapps.list"
+  grep -q 'Preserving read-only' "$TMPDIR/run.log" ||
+    fail "1794390043 skipped a read-only mimeapps.list silently"
+  echo "1794390043 OK"
+
+  # --- 1795778751: chromium hardware video flags preserve read-only links ---
+  fresh hwdec-flags
+  printf '%s\n' '--enable-features=OverlayScrollbar' > "$H/.config/chromium-flags.conf"
+  run 1795778751.sh "$NO_NVIM"
+  grep -qF 'AcceleratedVideoDecodeLinuxGL' "$H/.config/chromium-flags.conf" ||
+    fail "1795778751 did not append acceleration features"
+
+  fresh hwdec-ro-link
+  dotlink "$H/.config/chromium-flags.conf" '--enable-features=OverlayScrollbar' ro
+  run 1795778751.sh "$NO_NVIM"
+  is_link "$H/.config/chromium-flags.conf"
+  [[ $(cat "$H/.config/chromium-flags.conf") == '--enable-features=OverlayScrollbar' ]] ||
+    fail "1795778751 modified a read-only symlinked chromium-flags.conf"
+  grep -q 'Preserving read-only' "$TMPDIR/run.log" ||
+    fail "1795778751 skipped a read-only chromium-flags.conf silently"
+  echo "1795778751 OK"
 
   touch $out
 ''

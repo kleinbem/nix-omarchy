@@ -66,12 +66,6 @@
         "firefox-bin-unwrapped"
       ];
     };
-    "install.service.spotify" = {
-      arch = "spotify";
-      pkgs = [ "spotify" ];
-      binaries = [ "spotify" ];
-      unfreeNames = [ "spotify" ];
-    };
     "install.service.signal" = {
       arch = "signal-desktop";
       pkgs = [ "signal-desktop" ];

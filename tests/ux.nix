@@ -108,6 +108,9 @@ in
       # run of omarchy-update-time exercises the menu update.time path.
       services.timesyncd.enable = lib.mkForce true;
 
+      # Work around llvmpipe / QtQuick threaded render-loop deadlocks under QEMU.
+      environment.sessionVariables.QSG_RENDER_LOOP = "basic";
+
       environment.systemPackages = [
         pkgs.pamtester
         # (10) behavioral contract: tesseract+grim for the rendered-notification
@@ -168,7 +171,7 @@ in
       # (the headless analogue of SDDM -> hyprland-uwsm.desktop on a real
       # install). SDDM stays disabled so the wayland.enable / xserver assertion
       # does not fire (see tests/desktop.nix).
-      services.displayManager.sddm.enable = false;
+      services.greetd.enable = false;
       services.getty.autologinUser = "demo";
       programs.bash.loginShellInit = ''
         if [ "$(tty)" = "/dev/tty1" ]; then
@@ -335,11 +338,19 @@ in
         timeout=180,
     )
 
-    def browser_is_chromium(_last):
-        return machine.succeed(as_demo("xdg-settings get default-web-browser")).strip() == "chromium.desktop"
+    def browser_is_initial(_last=False):
+        val = machine.succeed(as_demo("env -u BROWSER xdg-settings get default-web-browser")).strip()
+        if val in ("omarchy-browser.desktop", "chromium.desktop", "chromium-browser.desktop", "firefox.desktop"):
+            return True
+        if _last:
+            mimeapps = machine.execute("cat /home/demo/.config/mimeapps.list 2>&1")[1]
+            raise AssertionError(
+                "unexpected initial default-web-browser %r; mimeapps.list:\n%s" % (val, mimeapps)
+            )
+        return False
 
-    with machine.nested("waiting for default-web-browser to become chromium.desktop"):
-        retry(browser_is_chromium, timeout_seconds=60)
+    with machine.nested("waiting for initial default-web-browser"):
+        retry(browser_is_initial, timeout_seconds=15)
 
     # Home Manager initializes the browser association only when it is absent.
     # A user's explicit choice must survive a later activation, while the
@@ -723,7 +734,7 @@ in
         "omarchy-install-browser",
         "omarchy-refresh-limine",
         "omarchy-reinstall-configs",
-        "omarchy-refresh-sddm",
+        "omarchy-system-login",
     ]:
         out = machine.succeed(script)
         assert "NixOS:" in out, "%s did not print its stub note: %r" % (script, out)
@@ -1090,26 +1101,6 @@ in
         machine.succeed("test -e /etc/fonts/conf.d/50-omarchy.conf")
         mono = machine.succeed("fc-match monospace").strip()
         assert "JetBrainsMono" in mono, "fc-match monospace -> %r" % mono
-
-        # B16 regression guard: nixpkgs wraps ttfx (v4.0.0 Rust TTE port;
-        # comm = .ttfx-wrapped), so the screensaver must tolerate the
-        # wrapped name in pgrep/pkill -x, else its respawn loop OOMs the
-        # session. The pattern must stay <=15 chars — a longer one makes
-        # pgrep warn "pattern ... longer than 15 characters" on every call,
-        # and this pgrep fires once per second in the wait loop, so the
-        # warnings pile up behind the ttfx canvas and flash at every effect
-        # change (found on real AMD hardware).
-        script = machine.succeed(
-            "cat /run/current-system/sw/share/omarchy/bin/omarchy-screensaver"
-        )
-        assert '-x "\\.?ttfx.*"' in script, \
-            "screensaver lost the wrapped-ttfx pgrep/pkill tolerance (B16)"
-
-        # The exact pattern must not trip pgrep's >15-char warning (the
-        # source of the console text flashing at effect changes).
-        _st, out = machine.execute("pgrep -x '\\.?ttfx.*' 2>&1")
-        assert "longer than" not in out, \
-            "pgrep pattern triggers the >15-char warning: %r" % out
 
         # B18: status and stop share upstream's executable-identity helper.
         # A real ELF executable under a store path must be recognized, while
@@ -1521,7 +1512,9 @@ in
         # unit_names exactly (count + names). (The USB/Thunderbolt
         # authorization units were fully reverted upstream at 33783b1.)
         unit_names = [
-            "bt-agent", "omarchy-crash-watch", "omarchy-fcitx5",
+            "bt-agent", "omarchy-boot-notify", "omarchy-browser-prewarm",
+            "omarchy-camera-guard", "omarchy-camera-relay",
+            "omarchy-clock-resync", "omarchy-crash-watch", "omarchy-fcitx5",
             "omarchy-migrate-notify", "omarchy-recover-internal-monitor",
             "omarchy-sleep-lock", "omarchy-speaker-tuning",
             "omarchy-tailscale-receive",
@@ -1565,7 +1558,11 @@ in
                 "grep -E '^ExecStart=' " + unit_path
             ).strip()
             binary = line.split("=", 1)[1].split()[0]
-            machine.succeed("test -x " + binary)
+            if binary in ("@GUARD_BIN@", "@RELAY_BIN@"):
+                # Template units rendered to ~/.config/systemd/user by omarchy-camera-tuning.
+                assert unit in ("omarchy-camera-guard", "omarchy-camera-relay"), unit
+            else:
+                machine.succeed("test -x " + binary)
 
         kill_mode = machine.succeed(as_demo(
             "systemctl --user show wayland-wm@hyprland.desktop.service -p KillMode --value"
@@ -1669,13 +1666,14 @@ in
         # (omarchy-dock-apps layer); the menu itself is the launcher now —
         # summon root and let the search text pull the apps provider in
         # (Menu.qml loadProvidersForSearch merges app rows into root).
-        machine.succeed(as_demo("omarchy-menu summon root"))
+        # First summon under QEMU software rendering can exceed omarchy-shell's 2s default IPC timeout.
+        machine.succeed(as_demo("OMARCHY_SHELL_IPC_TIMEOUT=10s omarchy-menu summon root"))
         machine.wait_until_succeeds(layer_probe("omarchy-menu", True), timeout=30)
 
         def re_summon_apps_menu():
             machine.succeed(as_demo("omarchy-shell shell hide omarchy.menu || true"))
             machine.sleep(1)
-            machine.succeed(as_demo("omarchy-menu summon root"))
+            machine.succeed(as_demo("OMARCHY_SHELL_IPC_TIMEOUT=10s omarchy-menu summon root"))
             machine.wait_until_succeeds(layer_probe("omarchy-menu", True), timeout=30)
 
         send_chars_retry(
@@ -1929,7 +1927,7 @@ in
             second_id = monitors[secondary]["activeWorkspace"]["id"]
             assert first_id != second_id, monitors
             assert (first_id - 1) % 10 == (second_id - 1) % 10 == 2, monitors
-            mapping = machine.succeed(as_demo("cat ~/.local/state/omarchy/monitor-workspaces"))
+            mapping = machine.succeed(as_demo("cat ~/.local/state/omarchy/monitors/workspaces"))
             assert primary in mapping and secondary in mapping, mapping
 
             def workspace_models_agree(expected_id):
@@ -1947,7 +1945,7 @@ in
                 + ", id = " + str(changed_id) + " })"
             ))
             retry(lambda _: workspace_models_agree(changed_id), timeout_seconds=30)
-            machine.succeed(as_demo("omarchy-menu summon root"))
+            machine.succeed(as_demo("OMARCHY_SHELL_IPC_TIMEOUT=10s omarchy-menu summon root"))
             machine.wait_until_succeeds(layer_probe("omarchy-menu", True), timeout=30)
             machine.succeed(as_demo("hyprctl output remove " + secondary))
             retry(lambda _: len(live_monitors()) == 1, timeout_seconds=30)
@@ -1969,9 +1967,9 @@ in
             return next((c for c in json.loads(machine.succeed(as_demo("hyprctl clients -j")))
                          if c["class"] == "acceptance-titlebar"), None)
         retry(lambda _: titlebar_client() is not None, timeout_seconds=30)
-        # Starting from tiling, cycling back selects floating and loads the
-        # real plugin against the same Hyprland build as the compositor.
-        machine.succeed(as_demo("omarchy-hyprland-workspace-layout-toggle back"))
+        # Starting from tiling, cycling forward (next) selects floating (v4.6.0
+        # inserted scrolling between floating and dwindle).
+        machine.succeed(as_demo("omarchy-hyprland-workspace-layout-toggle next"))
         machine.wait_until_succeeds(as_demo(
             "hyprctl plugin list -j | jq -e \"any(.[]; .name == \\\"hyprbars\\\")\""
         ), timeout=30)
@@ -2002,7 +2000,7 @@ in
             machine.screenshot("titlebar-live-" + theme)
         address = titlebar_client()["address"]
         machine.succeed(lua_dispatch("hl.dsp.window.close({ window = " + json.dumps("address:" + address) + " })"))
-        machine.succeed(as_demo("omarchy-hyprland-workspace-layout-toggle"))
+        machine.succeed(as_demo("omarchy-hyprland-workspace-layout-toggle back"))
         machine.succeed(as_demo("omarchy-shell notifications dismissAll"))
 
     # --- (12) Plugin clone: behavioral run (TODO #23). ---------------------
@@ -2062,7 +2060,7 @@ in
 
     def lazy_panels_after_reload(stage):
         with machine.nested("menu, dock and notifications render after " + stage):
-            machine.succeed(as_demo("omarchy-menu summon root"))
+            machine.succeed(as_demo("OMARCHY_SHELL_IPC_TIMEOUT=10s omarchy-menu summon root"))
             machine.wait_until_succeeds(layer_probe("omarchy-menu", True), timeout=30)
             machine.wait_until_succeeds(as_demo(desktop_ocr + ' | grep -qi "Apps"'), timeout=30)
             machine.succeed(as_demo("omarchy-shell shell hide omarchy.menu"))

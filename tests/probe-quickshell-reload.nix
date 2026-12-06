@@ -86,7 +86,7 @@
 
       omarchy = omarchyCfg;
 
-      services.displayManager.sddm.enable = false;
+      services.greetd.enable = false;
       services.getty.autologinUser = "demo";
       programs.bash.loginShellInit = ''
         if [ "$(tty)" = "/dev/tty1" ]; then

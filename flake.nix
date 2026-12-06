@@ -10,9 +10,9 @@
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
 
     # Upstream Omarchy is NOT a flake; we vendor the quattro tree as a
-    # derivation (see pkgs/omarchy.nix). Pinned to v4.5.0.
+    # derivation (see pkgs/omarchy.nix). Pinned to v4.6.0.
     omarchy-src = {
-      url = "github:omacom/omarchy/ac2690cd7be4f47e4a255f5e2e78d904d436b068";
+      url = "github:omacom/omarchy/1b37ae97a9c2f52ed8ad156182f6b6505175d10e";
       flake = false;
     };
 
@@ -164,15 +164,9 @@
             # store path substituted at build time (see pkgs/omarchy.nix).
             hyprlandTitlebars = hyprland-titlebars;
           };
-          # Plymouth boot-splash theme + SDDM login theme/Hyprland greeter.
-          # Consumed by the omarchy NixOS module (boot.plymouth.themePackages
-          # and services.displayManager.sddm theme wiring); also exposed for
-          # standalone use.
+          # Plymouth boot-splash theme (consumed by the omarchy NixOS module
+          # via boot.plymouth.themePackages; also exposed for standalone use).
           plymouth-omarchy-theme = pkgs.callPackage ./pkgs/plymouth-omarchy-theme.nix {
-            inherit omarchy-src;
-            version = omarchyVersion;
-          };
-          sddm-omarchy-theme = pkgs.callPackage ./pkgs/sddm-omarchy-theme.nix {
             inherit omarchy-src;
             version = omarchyVersion;
           };
@@ -275,10 +269,9 @@
                 # Inject the vendored omarchy derivation as the module default.
                 # Consumers can override with omarchy.package = <derivation>.
                 omarchy.package = lib.mkDefault hostPackages.omarchy;
-                # Inject the system-theme packages (Plymouth + SDDM) so the pure
-                # module can wire them without referencing the flake.
+                # Inject the Plymouth theme package so the pure module can wire
+                # it without referencing the flake.
                 omarchy.plymouthPackage = lib.mkDefault hostPackages.plymouth-omarchy-theme;
-                omarchy.sddmPackage = lib.mkDefault hostPackages.sddm-omarchy-theme;
 
                 # Inject the upstream-owned apps (not in nixpkgs, built under
                 # pkgs/) so the pure module ships them without referencing the
@@ -457,15 +450,13 @@
                 omarchy.email_address = "demo@omarchy-nix.invalid";
 
                 # Minimal VM-friendly base so the config builds standalone. The
-                # filesystem is the QEMU virtio disk; SDDM runs under its own
-                # wayland greeter (omarchy leaves the default SDDM, so we need
-                # wayland.enable rather than a full xserver).
+                # filesystem is the QEMU virtio disk; greetd runs the vendored
+                # Hyprland + Quickshell login screen (default/splash/greeter).
                 fileSystems."/".device = "/dev/disk/by-label/nixos";
                 fileSystems."/".fsType = "ext4";
                 boot.loader.systemd-boot.enable = true;
                 boot.loader.efi.canTouchEfiVariables = true;
                 services.openssh.enable = true;
-                services.displayManager.sddm.wayland.enable = true;
                 users.users.demo = {
                   isNormalUser = true;
                   extraGroups = [

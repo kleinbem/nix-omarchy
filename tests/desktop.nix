@@ -82,7 +82,7 @@
       # what nixos/tests/sway.nix does and is far more robust. Disable SDDM
       # (the omarchy module enables it as mkDefault) so the assertion that
       # requires wayland.enable / xserver doesn't fire.
-      services.displayManager.sddm.enable = false;
+      services.greetd.enable = false;
       services.getty.autologinUser = "demo";
       programs.bash.loginShellInit = ''
         if [ "$(tty)" = "/dev/tty1" ]; then
