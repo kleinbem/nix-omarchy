@@ -20,9 +20,13 @@ def patch_exact(rel_path: str, replacements: list[tuple[str, str]]) -> None:
     path.write_text(text, encoding="utf-8")
 
 
-FILTER_SCREENS_FN = """function filterScreens(screens, allowedNames) {
+FILTER_SCREENS_FN = """function isScreenSequence(value) {
+  return !!value && typeof value !== "string" && typeof value.length === "number"
+}
+
+function filterScreens(screens, allowedNames) {
   var all = screens || []
-  if (!Array.isArray(allowedNames) || allowedNames.length === 0) return all
+  if (!isScreenSequence(allowedNames) || allowedNames.length === 0) return all
   var names = []
   for (var i = 0; i < allowedNames.length; i++) {
     var entry = String(allowedNames[i] || "").trim()
@@ -52,7 +56,8 @@ patch_exact(
 function barSizeFor(sizes, screenName, fallback) {
   var name = String(screenName || "")
   if (sizes && Object.prototype.hasOwnProperty.call(sizes, name)) {
-    var size = Number(sizes[name])
+    var raw = sizes[name]
+    var size = (raw === null || raw === "" || typeof raw === "boolean") ? NaN : Number(raw)
     if (isFinite(size) && size >= 0) return size
   }
   return fallback
@@ -60,7 +65,7 @@ function barSizeFor(sizes, screenName, fallback) {
         ),
         (
             "    barSizeFor: barSizeFor,",
-            "    filterScreens: filterScreens,\n    barSizeFor: barSizeFor,",
+            "    isScreenSequence: isScreenSequence,\n    filterScreens: filterScreens,\n    barSizeFor: barSizeFor,",
         ),
     ],
 )
@@ -85,15 +90,20 @@ patch_exact(
     var sizes = ({})
     var screens = Quickshell.screens
     var active = root.activeScreens
+    var activeNames = ({})
+    for (var j = 0; j < active.length; j++) {
+      if (active[j] && active[j].name) activeNames[active[j].name] = true
+    }
     for (var i = 0; i < screens.length; i++) {
-      sizes[screens[i].name] = active.indexOf(screens[i]) !== -1 ? root.thicknessFor(screens[i]) : 0
+      var name = screens[i].name
+      sizes[name] = activeNames[name] ? root.thicknessFor(screens[i]) : 0
     }
     return sizes
   }""",
         ),
         (
             "    layoutConfig = normalizeLayout(config.layout)\n    barConfigSerial++",
-            """    configuredScreens = Array.isArray(config.screens) ? config.screens : []
+            """    configuredScreens = BarModel.isScreenSequence(config.screens) ? Array.prototype.slice.call(config.screens) : []
     layoutConfig = normalizeLayout(config.layout)
     barConfigSerial++""",
         ),
@@ -156,7 +166,8 @@ patch_exact(
             """  function barSizeFor(screenName) {
     var name = String(screenName || "")
     if (barSizes && Object.prototype.hasOwnProperty.call(barSizes, name)) {
-      var size = Number(barSizes[name])
+      var raw = barSizes[name]
+      var size = (raw === null || raw === "" || typeof raw === "boolean") ? NaN : Number(raw)
       if (isFinite(size) && size >= 0) return size
     }
     return barSize
@@ -185,7 +196,7 @@ patch_exact(
         (
             'if (typeof module !== "undefined") {\n  module.exports = {',
             FILTER_SCREENS_FN
-            + '\n\nif (typeof module !== "undefined") {\n  module.exports = {\n    filterScreens: filterScreens,',
+            + '\n\nif (typeof module !== "undefined") {\n  module.exports = {\n    isScreenSequence: isScreenSequence,\n    filterScreens: filterScreens,',
         ),
     ],
 )
@@ -195,7 +206,7 @@ patch_exact(
     [
         (
             "  readonly property string position: DockModel.normalizePosition(dockConfig.position)",
-            """  readonly property var activeScreens: DockModel.filterScreens(Quickshell.screens, dockConfig && Array.isArray(dockConfig.screens) ? dockConfig.screens : (defaultDockConfig && Array.isArray(defaultDockConfig.screens) ? defaultDockConfig.screens : []))
+            """  readonly property var activeScreens: DockModel.filterScreens(Quickshell.screens, dockConfig && DockModel.isScreenSequence(dockConfig.screens) ? dockConfig.screens : (defaultDockConfig && DockModel.isScreenSequence(defaultDockConfig.screens) ? defaultDockConfig.screens : []))
   readonly property string position: DockModel.normalizePosition(dockConfig.position)""",
         ),
         (

@@ -33,15 +33,16 @@ hyprland.stdenv.mkDerivation (finalAttrs: {
   };
 
   postPatch = ''
+    # no-link: upstream omacom/omarchy-hyprland-titlebars assumes follow_mouse=1; guarded by --replace-fail
     # Under follow_mouse = 2 (click-to-focus), Desktop::focusState()->window()
-    # stays on the background window when moving the pointer onto a window in
-    # front of it. Only fall back to the focused window when no window is under
-    # the cursor (top-edge resize band over empty desktop) so a background
-    # window's hidden titlebar never swallows clicks through a front window.
+    # stays on the background window when moving onto a front window. Inside the
+    # bar itself, RESERVED_EXTENTS already hits m_pWindow; only allow a mismatch
+    # in the focused window's top-edge resize band (cursorRelativeToBar().y < 0)
+    # when the bar's own top edge at MOUSE.x is unoccluded.
     substituteInPlace barDeco.cpp \
       --replace-fail \
         'if (WINDOWATCURSOR != m_pWindow && m_pWindow != window)' \
-        'if (WINDOWATCURSOR != m_pWindow && (WINDOWATCURSOR || m_pWindow != window))'
+        'if (WINDOWATCURSOR != m_pWindow && (m_pWindow != window || cursorRelativeToBar().y >= 0 || hitTester.windowAt(Vector2D{MOUSE.x, assignedBoxGlobal().y + 1}, Desktop::View::RESERVED_EXTENTS | Desktop::View::INPUT_EXTENTS | Desktop::View::ALLOW_FLOATING) != m_pWindow))'
   '';
 
   nativeBuildInputs = [

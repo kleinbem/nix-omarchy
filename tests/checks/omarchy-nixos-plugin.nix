@@ -279,14 +279,21 @@ pkgs.runCommand "omarchy-nixos-plugin-check"
     assert.deepStrictEqual(BarModel.filterScreens(screens, []), screens);
     assert.deepStrictEqual(BarModel.filterScreens(screens, null), screens);
     assert.deepStrictEqual(BarModel.filterScreens(screens, ["HDMI-A-1"]), [{ name: "HDMI-A-1" }]);
+    // QML sequence-like object (numeric indices + length, non-Array).
+    assert.deepStrictEqual(BarModel.filterScreens(screens, { 0: "HDMI-A-1", length: 1 }), [{ name: "HDMI-A-1" }]);
+    assert.deepStrictEqual(BarModel.filterScreens(screens, "HDMI-A-1"), screens);
     // Fail-safe: when no connected screen matches, fall back to all screens.
     assert.deepStrictEqual(BarModel.filterScreens(screens, ["eDP-99"]), screens);
 
     assert.deepStrictEqual(DockModel.filterScreens(screens, ["HDMI-A-1"]), [{ name: "HDMI-A-1" }]);
+    assert.deepStrictEqual(DockModel.filterScreens(screens, { 0: "HDMI-A-1", length: 1 }), [{ name: "HDMI-A-1" }]);
     assert.deepStrictEqual(DockModel.filterScreens(screens, ["eDP-99"]), screens);
 
     assert.strictEqual(BarModel.barSizeFor({ "HDMI-A-1": 26, "DP-2": 0 }, "HDMI-A-1", 26), 26);
     assert.strictEqual(BarModel.barSizeFor({ "HDMI-A-1": 26, "DP-2": 0 }, "DP-2", 26), 0);
+    assert.strictEqual(BarModel.barSizeFor({ "DP-2": null, "DP-3": "", "DP-4": false }, "DP-2", 26), 26);
+    assert.strictEqual(BarModel.barSizeFor({ "DP-2": null, "DP-3": "", "DP-4": false }, "DP-3", 26), 26);
+    assert.strictEqual(BarModel.barSizeFor({ "DP-2": null, "DP-3": "", "DP-4": false }, "DP-4", 26), 26);
     assert.strictEqual(BarModel.barSizeFor({ "HDMI-A-1": 26 }, "UNKNOWN", 26), 26);
 
     const mockBar = {
