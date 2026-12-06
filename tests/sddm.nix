@@ -143,6 +143,7 @@
         )
         pid = machine.succeed("cat /tmp/greeter.pid").strip()
         machine.sleep(3)
+        machine.succeed("kill -0 " + pid)
         greeter_log = machine.execute("cat /tmp/greeter.log")[1]
         error_markers = [
             "is not installed",

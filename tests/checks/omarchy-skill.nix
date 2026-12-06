@@ -115,6 +115,7 @@ pkgs.runCommand "omarchy-skill-check" { nativeBuildInputs = [ pkgs.jq ]; } ''
     cmp ${inputs.omarchy-src}/default/agents/skills/omarchy-diagnose-crash/SKILL.md \
       "$skills_dir/omarchy-diagnose-crash/SKILL.md"
     [[ ! -e $skills_dir/omarchy-app && ! -L $skills_dir/omarchy-app ]]
+    [[ ! -e $skills_dir/omarchy-make-app && ! -L $skills_dir/omarchy-make-app ]]
   done
   jq -e '."1790702606.sh" == "skip"' "$OMARCHY_PATH/migrations-nix.json" >/dev/null
 

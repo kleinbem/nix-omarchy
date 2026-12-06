@@ -173,8 +173,9 @@ stdenv.mkDerivation (_finalAttrs: {
           --replace-fail '/usr/bin/python3' '${python3}/bin/python3'
         cat > bin/omarchy-screensaver-inhibit <<EOF
     #!/bin/bash
-    # omarchy-nix: run shell/plugins/services/idle/screensaver.py with store python3.
-    exec ${python3}/bin/python3 "\''${OMARCHY_PATH:-/run/current-system/sw/share/omarchy}/shell/plugins/services/idle/screensaver.py" "\$@"
+    # omarchy-nix: run shell/plugins/services/idle/screensaver.py with pygobject.
+    export GI_TYPELIB_PATH="${glib}/lib/girepository-1.0"
+    exec ${pythonWithGi}/bin/python3 "\''${OMARCHY_PATH:-/run/current-system/sw/share/omarchy}/shell/plugins/services/idle/screensaver.py" "\$@"
     EOF
         chmod +x bin/omarchy-screensaver-inhibit
         substituteInPlace shell/plugins/services/idle/Service.qml \
@@ -1423,7 +1424,7 @@ stdenv.mkDerivation (_finalAttrs: {
         # (no-link: upstream provision-user assumes single-DE Arch without Home Manager).
         substituteInPlace bin/omarchy-agent-skills-link \
           --replace-fail '    skill=''${skill%/}' \
-            $'    skill=''${skill%/}\n    [[ ''${skill##*/} == omarchy-app ]] && continue'
+            $'    skill=''${skill%/}\n    [[ ''${skill##*/} == omarchy-app || ''${skill##*/} == omarchy-make-app ]] && continue'
         substituteInPlace bin/omarchy-provision-user \
           --replace-fail $'xdg-user-dirs-update --set TEMPLATES "$HOME"\nxdg-user-dirs-update --set PUBLICSHARE "$HOME"\nxdg-user-dirs-update --set DESKTOP "$HOME"' \
             $'userdirs="''${XDG_CONFIG_HOME:-$HOME/.config}/user-dirs.dirs"\n# HM-owned store link: --set replaces it with a file and HM activation then fails.\nhm_userdirs=0\nif [[ -L $userdirs && $(readlink "$userdirs") == /nix/store/* ]]; then hm_userdirs=1; fi\nfor d in TEMPLATES:Templates PUBLICSHARE:Public DESKTOP:Desktop; do\n  if [[ $hm_userdirs == 0 ]] && ! grep -q "^XDG_''${d%%:*}_DIR=" "$userdirs" 2>/dev/null; then\n    xdg-user-dirs-update --set "''${d%%:*}" "$HOME"\n    rmdir "$HOME/''${d#*:}" 2>/dev/null || true\n  fi\ndone' \
@@ -1434,7 +1435,7 @@ stdenv.mkDerivation (_finalAttrs: {
             $'mimeapps="''${XDG_CONFIG_HOME:-$HOME/.config}/mimeapps.list"\nlegacy_mimeapps="''${XDG_DATA_HOME:-$HOME/.local/share}/applications/mimeapps.list"\nif [[ ! -L $mimeapps || $(readlink "$mimeapps") != /nix/store/* ]]; then\n  if omarchy-pkg-present google-chrome && ! grep -qE "^(x-scheme-handler/http|text/html)=" "$mimeapps" 2>/dev/null && ! grep -qE "^(x-scheme-handler/http|text/html)=" "$legacy_mimeapps" 2>/dev/null; then\n    XDG_CURRENT_DESKTOP= xdg-mime default google-chrome.desktop \\\n      text/html x-scheme-handler/http x-scheme-handler/https x-scheme-handler/about x-scheme-handler/unknown\n  fi\nfi'
         substituteInPlace migrations/1787843905.sh \
           --replace-fail '  name=''${name##*/}' \
-            $'  name=''${name##*/}\n  [[ $name == omarchy-app ]] && continue'
+            $'  name=''${name##*/}\n  [[ $name == omarchy-app || $name == omarchy-make-app ]] && continue'
 
         overwrite_upstream bin/omarchy-pkg-missing <<'EOF'
     #!/bin/bash
@@ -2049,6 +2050,9 @@ stdenv.mkDerivation (_finalAttrs: {
         # attr is on the pin (re-checked 2026-10-17), so its entry is
         # dropped like muse/ori — revisit when an attr lands.
         for drop_key in \
+          install.ai.cli.kimi \
+          install.ai.cli.muse \
+          install.ai.cli.ori \
           install.ai.desktop.hermes \
           install.ai.desktop.perplexity \
           remove.ai.desktop.perplexity

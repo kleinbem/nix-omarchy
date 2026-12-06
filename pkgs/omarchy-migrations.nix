@@ -442,12 +442,12 @@
   "1794210626.sh" = "skip"; # echo 'Install Omarchy's browser extensions in Google Chrome, which ignores --load-exten...
   "1794228778.sh" = "skip"; # echo 'Boot the LCD Surface Pro 11 (Snapdragon X Plus) on its own device tree'
   "1794330979.sh" = "skip"; # echo 'Replace Nautilus with Files as the file manager'
-  "1794341736.sh" = "user-safe"; # echo 'Keep Neovim as the editor on existing installs now that new ones start with Plain'
+  "1794341736.sh" = "adapter"; # echo 'Keep Neovim as the editor on existing installs now that new ones start with Plain'
   "1794344676.sh" = "user-safe"; # echo 'Share the global AGENTS.md with added Grok accounts'
   "1794351944.sh" = "skip"; # echo 'Install xdg-user-dirs, which left with Nautilus'
   "1794380120.sh" = "skip"; # echo 'Set up the Surface Laptop 8 on installs made before its board setup'
   "1794387387.sh" = "user-safe"; # echo 'Keep the legacy Super + Ctrl + X dictation toggle ahead of the new agents panel h...
-  "1794390043.sh" = "user-safe"; # echo 'Open text files in the default editor from every app'
+  "1794390043.sh" = "adapter"; # echo 'Open text files in the default editor from every app'
   "1794391847.sh" = "skip"; # echo 'Seed the 1Password extension for Google Chrome where Chromium has it'
   "1794393156.sh" = "skip"; # echo 'Bring back Papers and xdg-user-dirs, removed along with Nautilus'
   "1794396478.sh" = "skip"; # echo 'Install CMake for building Omarchy-style apps'
@@ -553,7 +553,7 @@
   "1795775400.sh" = "skip"; # echo 'Enable intel-lpmd dynamic WLT optimization on Meteor Lake laptops'
   "1795775500.sh" = "skip"; # echo 'Enable Wi-Fi power save on Intel Meteor Lake CNVi Wi-Fi 6E (AX211)'
   "1795777042.sh" = "user-safe"; # echo 'Remove the Image Viewer launcher, now that Omaview has replaced imv'
-  "1795778751.sh" = "user-safe"; # echo 'Enable hardware video decoding and encoding in Chromium-based browsers'
+  "1795778751.sh" = "adapter"; # echo 'Enable hardware video decoding and encoding in Chromium-based browsers'
   "1795784791.sh" = "skip"; # echo 'Set transparent huge pages to madvise and cap systemd journal size'
   "1795784805.sh" = "skip"; # echo 'Re-enable deep sleep (s2idle) on the ASUS Zenbook A16 (UX3607OA)'
   "1795785360.sh" = "skip"; # echo 'Ensure udisks2 is explicitly installed for omarchy-drive-automount'

@@ -961,6 +961,7 @@ in
         systemd.user.services.udiskie = {
           description = "udiskie automount daemon";
           wantedBy = [ "graphical-session.target" ];
+          partOf = [ "graphical-session.target" ];
           unitConfig.ConditionEnvironment = "XDG_SESSION_DESKTOP=Hyprland";
           serviceConfig = {
             ExecStart = "${lib.getExe' pkgs.udiskie "udiskie"} --automount --no-notify --no-tray";
@@ -1359,8 +1360,9 @@ in
 
         # Default greetd (omarchy applies its login screen greeter in the (F)
         # block below; this just enables the display manager).
-        # mkDefault so a consumer can swap in another display manager.
-        services.greetd.enable = lib.mkDefault true;
+        # mkDefault so a consumer can swap in another display manager, and
+        # gated on cfg.package != null so greetd isn't enabled without a command.
+        services.greetd.enable = lib.mkIf (cfg.package != null) (lib.mkDefault true);
 
         # PipeWire needs the daemon enabled to actually run; the package alone
         # is not enough. Keep this here so audio works out of the box.
