@@ -84,4 +84,5 @@ in
   omarchy-consumer-overrides = import ./omarchy-consumer-overrides.nix args;
   omarchy-module-defaults = import ./omarchy-module-defaults.nix args;
   omarchy-multi-de = import ./omarchy-multi-de.nix args;
+  omarchy-nixos-plugin = import ./omarchy-nixos-plugin.nix args;
 }

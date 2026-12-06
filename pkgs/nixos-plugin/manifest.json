@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "id": "nixos.system",
+  "name": "NixOS",
+  "version": "1.0.0",
+  "author": "omarchy-nix",
+  "license": "MIT",
+  "description": "NixOS generation status, pending reboot indicator, and system actions",
+  "kinds": [
+    "panel",
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "panel": "Panel.qml",
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "NixOS",
+    "description": "NixOS generation status and quick actions",
+    "category": "System",
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "defaults": {
+      "showGeneration": false
+    },
+    "schema": [
+      {
+        "key": "showGeneration",
+        "type": "boolean",
+        "label": "Show generation number in bar",
+        "defaultValue": false
+      }
+    ]
+  }
+}

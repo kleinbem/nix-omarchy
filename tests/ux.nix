@@ -608,7 +608,8 @@ in
     menu = machine.succeed("cat /run/current-system/sw/share/omarchy/default/omarchy/omarchy-menu.jsonc")
     assert menu.count("omarchy-nix-add") >= 44, menu.count("omarchy-nix-add")
     assert menu.count("omarchy-nix-remove") >= 12, menu.count("omarchy-nix-remove")
-    assert "omarchy-nix-search" in menu
+    assert "omarchy-nix-package-install" in menu
+    assert "system.nixos" in menu
 
     # --- (4g) migrations: classification, seeding, fail-closed -------------
     # Fake OMARCHY_PATH tree with fixture migrations + manifest + adapters,

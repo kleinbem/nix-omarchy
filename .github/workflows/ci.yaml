@@ -58,6 +58,7 @@ jobs:
           .#checks.x86_64-linux.omarchy-module-defaults
           .#checks.x86_64-linux.omarchy-multi-de
           .#checks.x86_64-linux.omarchy-nix-transactions
+          .#checks.x86_64-linux.omarchy-nixos-plugin
           .#checks.x86_64-linux.omarchy-option-validation
           .#checks.x86_64-linux.omarchy-options-documented
           .#checks.x86_64-linux.omarchy-pam-eval

@@ -134,6 +134,11 @@ plugins/panels/network/Panel.qml: Process wifiAction: command: -
 plugins/panels/network/Panel.qml: Quickshell.execDetached(["bash", "-c", "printf %s " + Util.shellQuote(value) + " | wl-copy"])
 plugins/panels/network/Panel.qml: Quickshell.execDetached(["omarchy-network-captive-portal", Model.captivePortalUrl])
 plugins/panels/network/Panel.qml: Quickshell.execDetached(["omarchy-network-wifi", Networking.wifiEnabled ? "off" : "on"])
+plugins/panels/nixos/BarWidget.qml: Process statusProc: command: ["omarchy-nixos", "status", "--json"]
+plugins/panels/nixos/Panel.qml: Process statusProc: command: ["omarchy-nixos", "status", "--json"]
+plugins/panels/nixos/Panel.qml: Quickshell.execDetached(["omarchy-nixos", "ack", String(Math.floor(lr.finishedEpochMs))])
+plugins/panels/nixos/Panel.qml: Quickshell.execDetached(["omarchy-nixos", subcmd])
+plugins/panels/nixos/Panel.qml: Quickshell.execDetached(["omarchy-system", "reboot"])
 plugins/panels/power/Panel.qml: Process actionProc: command: -
 plugins/panels/power/Panel.qml: Process batteryProc: command: ["omarchy-battery-status", "--shell"]
 plugins/panels/power/Panel.qml: Process limitProc: command: -

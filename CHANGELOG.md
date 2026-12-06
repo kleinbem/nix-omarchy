@@ -6,6 +6,12 @@ Upstream adaptation details and the bump checklist:
 
 ## 2026-12-06
 
+- **Bundled `nixos.system` Quickshell plugin & consumer command hooks:**
+  added `omarchy.flakeDir` and `omarchy.commands.{apply,update,rollback,packageInstall,packageRemove,updateAvailable}`
+  session options, `System → NixOS` (`system.nixos`) and the `nixos.system`
+  panel + bar widget (`bin/omarchy-nixos`) for generation/reboot status and
+  persistent build logs, `omarchy-nix-package-{install,remove}` dispatchers,
+  and hid the Arch-only `Update → Channel` menu rows.
 - **Upstream Quattro pinned to `v4.6.0`** (`1b37ae97`), adapting
   `omarchy-agent-account-exec` / `omarchy-agent-account-state` (seated
   `~/.claude` model), `omarchy-locale-session`, `default/splash` paths,

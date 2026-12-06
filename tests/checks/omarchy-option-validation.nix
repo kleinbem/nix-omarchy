@@ -76,6 +76,18 @@ let
     (optNeg "full-name-cr" "full_name" "A\rB" "A B")
     (optNeg "email-lf" "email_address" "a@b\nc" "a@b.c")
     (optNeg "email-cr" "email_address" "a@b\rc" "a@b.c")
+    (optNeg "flakeDir-empty" "flakeDir" "" "/etc/nixos")
+    (optNeg "flakeDir-lf" "flakeDir" "/etc\n/nixos" "/etc/nixos")
+    (optNeg "flakeDir-tilde" "flakeDir" "~/nixos" "/etc/nixos")
+    (optNeg "flakeDir-rel" "flakeDir" "./nixos" "/srv/flake")
+    (assertNeg "commands-apply-empty" {
+      bad = (omEval { commands.apply = ""; }).omarchy.commands.apply;
+      good = (omEval { commands.apply = "nh os switch"; }).omarchy.commands.apply;
+    })
+    (assertNeg "commands-apply-lf" {
+      bad = (omEval { commands.apply = "nh\nos switch"; }).omarchy.commands.apply;
+      good = (omEval { commands.apply = null; }).omarchy.commands.apply;
+    })
     (monNeg "monitor-empty-output" ", 1920x1080" "DP-1, 1920x1080")
     (monNeg "monitor-6-fields" "DP-1, preferred, auto, 1, 0, extra" "DP-1, preferred, auto, 1, 0")
     (monNeg "monitor-bad-scale" "DP-1, preferred, auto, abc" "DP-1, preferred, auto, 1.5")

@@ -83,6 +83,11 @@ let
   # mutators at bump time).
   runtimeManifest = import ./omarchy-runtime-manifest.nix;
 
+  nixosPluginSrc = builtins.path {
+    path = ./nixos-plugin;
+    name = "omarchy-nixos-plugin";
+  };
+
   # Menu lines for cataloged coding agents/apps that upstream does not ship in
   # default/omarchy/omarchy-menu.jsonc, inserted after install.ai.cli.ollama in
   # postPatch (the catalog-consistency check requires every catalog id to
@@ -1453,17 +1458,19 @@ stdenv.mkDerivation (_finalAttrs: {
     EOF
         chmod +x bin/omarchy-channel-current
 
-        # Update-available drives the shell status indicator. On NixOS there is
-        # no pacman checkupdates path; exit non-zero so the bar clears the
-        # indicator instead of showing a stale "updates available".
+        # Update-available drives the shell status indicator. Delegate to
+        # OMARCHY_NIX_UPDATE_AVAILABLE_CMD when configured; otherwise exit 1 so
+        # the bar clears any stale indicator.
         overwrite_upstream bin/omarchy-update-available <<'EOF'
     #!/bin/bash
-    # omarchy-nix: no pacman update probe. Exit non-zero so the shell clears
-    # the update indicator. Verbose when stdout is a TTY or -v is passed.
+    # omarchy-nix: optional consumer update probe (omarchy.commands.updateAvailable).
+    if [[ -n ''${OMARCHY_NIX_UPDATE_AVAILABLE_CMD:-} ]]; then
+      exec bash -lc "$OMARCHY_NIX_UPDATE_AVAILABLE_CMD"
+    fi
     if [[ -t 1 || ''${1:-} == "-v" || ''${1:-} == "--verbose" ]]; then
       echo "NixOS: omarchy-update-available has no pacman probe."
       echo "Use Update → Omarchy (omarchy-update) to flake-update + rebuild,"
-      echo "or manage the system with nixos-rebuild directly."
+      echo "or set omarchy.commands.updateAvailable in your NixOS configuration."
     fi
     exit 1
     EOF
@@ -1576,6 +1583,31 @@ stdenv.mkDerivation (_finalAttrs: {
 
     echo -e "\e[32m\nUpdate system (NixOS)\e[0m"
 
+    if [[ -n ''${OMARCHY_NIX_UPDATE_CMD:-} ]]; then
+      flake_rc=0
+      hook_flake=$(resolve_flake_dir) || flake_rc=$?
+      if ((flake_rc == 2)); then
+        echo -e "\e[31mInvalid OMARCHY_NIX_FLAKE (see above) — fix or unset it.\e[0m" >&2
+        exit 1
+      fi
+      [[ $flake_rc == 0 && -n $hook_flake ]] || hook_flake=""
+      if [[ ''${OMARCHY_NIX_UPDATE_DRY_RUN:-} == 1 ]]; then
+        printf 'DRY-RUN: bash -lc %q (OMARCHY_NIX_FLAKE=%q)\n' "$OMARCHY_NIX_UPDATE_CMD" "$hook_flake"
+      else
+        hook_rc=0
+        bash -lc '[[ -z $1 ]] || export OMARCHY_NIX_FLAKE="$1"; eval "$2"' bash "$hook_flake" "$OMARCHY_NIX_UPDATE_CMD" || hook_rc=$?
+        if command -v omarchy-shell >/dev/null 2>&1; then
+          omarchy-shell nixos.system refresh >/dev/null 2>&1 || true
+        fi
+        if ((hook_rc != 0)); then
+          echo -e "\e[31momarchy.commands.update failed (exit $hook_rc)\e[0m" >&2
+          exit "$hook_rc"
+        fi
+      fi
+      echo
+      exit 0
+    fi
+
     rc=0
     flake_dir=$(resolve_flake_dir) || rc=$?
     if ((rc == 2)); then
@@ -1641,6 +1673,9 @@ stdenv.mkDerivation (_finalAttrs: {
     run_or_print sudo nixos-rebuild "$rebuild_cmd" --flake "$flake_dir"
     if [[ $rebuild_cmd == boot && ''${OMARCHY_NIX_UPDATE_DRY_RUN:-} != 1 ]]; then
       echo "Boot default set — the new generation is installed but not active until the reboot offered at the end of omarchy update; the rest of this update (migrations, hooks) still runs on the current generation."
+    fi
+    if [[ ''${OMARCHY_NIX_UPDATE_DRY_RUN:-} != 1 ]] && command -v omarchy-shell >/dev/null 2>&1; then
+      omarchy-shell nixos.system refresh >/dev/null 2>&1 || true
     fi
     echo
     EOF
@@ -1870,14 +1905,17 @@ stdenv.mkDerivation (_finalAttrs: {
         # --replace-fail still breaks the build loudly if upstream renames it.
         substituteInPlace default/omarchy/omarchy-menu.jsonc \
           --replace-fail \
+            '  "system.about": {"icon":"","label":"About","aliases":["about"],"action":"omarchy-launch-about"},' \
+            $'  "system.about": {"icon":"","label":"About","aliases":["about"],"action":"omarchy-launch-about"},\n  "system.nixos": {"icon":"","label":"NixOS","aliases":["nixos","generations","rebuild","rollback","apply"],"action":"omarchy-shell shell summon nixos.system"},' \
+          --replace-fail \
             '"install.package": {"icon":"󰣇","label":"Package","action":"xdg-terminal-exec --app-id=org.omarchy.terminal omarchy-pkg-install"}' \
-            '"install.package": {"icon":"󰣇","label":"Package","action":"omarchy-launch-floating-terminal-with-presentation omarchy-nix-search"}' \
+            '"install.package": {"icon":"󰣇","label":"Package","action":"omarchy-nix-package-install"}' \
           --replace-fail \
             '  "install.aur": {"icon":"󰣇","label":"AUR","action":"xdg-terminal-exec --app-id=org.omarchy.terminal omarchy-pkg-aur-install"},' \
             "" \
           --replace-fail \
             '"remove.package": {"icon":"󰣇","label":"Package","action":"xdg-terminal-exec --app-id=org.omarchy.terminal omarchy-pkg-remove"}' \
-            '"remove.package": {"icon":"󰣇","label":"Package","action":"omarchy-launch-floating-terminal-with-presentation omarchy-nix-remove"}'
+            '"remove.package": {"icon":"󰣇","label":"Package","action":"omarchy-nix-package-remove"}'
 
         # Menu rewiring: cataloged entries call omarchy-nix-add /
         # omarchy-nix-remove. Action-part-only substitutions (glyph-free), so
@@ -3102,6 +3140,43 @@ stdenv.mkDerivation (_finalAttrs: {
     exec omarchy-nix-add "''${args[@]}"
     EOF
     chmod +x "$dest/bin/omarchy-nix-search"
+
+    # Dispatchers for Install/Remove -> Package so consumers can launch GUI
+    # managers (e.g. nix-app-center) without spawning an empty terminal first.
+    cat >"$dest/bin/omarchy-nix-package-install" <<'EOF'
+    #!/bin/bash
+    set -euo pipefail
+    if [[ -n ''${OMARCHY_NIX_PACKAGE_INSTALL_CMD:-} ]]; then
+      exec bash -lc "$OMARCHY_NIX_PACKAGE_INSTALL_CMD"
+    fi
+    exec omarchy-launch-floating-terminal-with-presentation omarchy-nix-search
+    EOF
+    sed -i 's/^    //' "$dest/bin/omarchy-nix-package-install"
+    chmod +x "$dest/bin/omarchy-nix-package-install"
+
+    cat >"$dest/bin/omarchy-nix-package-remove" <<'EOF'
+    #!/bin/bash
+    set -euo pipefail
+    if [[ -n ''${OMARCHY_NIX_PACKAGE_REMOVE_CMD:-} ]]; then
+      exec bash -lc "$OMARCHY_NIX_PACKAGE_REMOVE_CMD"
+    fi
+    exec omarchy-launch-floating-terminal-with-presentation omarchy-nix-remove
+    EOF
+    sed -i 's/^    //' "$dest/bin/omarchy-nix-package-remove"
+    chmod +x "$dest/bin/omarchy-nix-package-remove"
+
+    # Bundled nixos.system plugin + CLI helper. Installed with regular files
+    # (no symlinks inside the plugin directory, as required by omarchy plugin validate).
+    substitute ${nixosPluginSrc}/omarchy-nixos "$dest/bin/omarchy-nixos" \
+      --subst-var-by python3 "${python3}/bin/python3" \
+      --subst-var-by flock "${util-linux}/bin/flock"
+    chmod +x "$dest/bin/omarchy-nixos"
+
+    install -Dm644 ${nixosPluginSrc}/manifest.json "$dest/shell/plugins/panels/nixos/manifest.json"
+    install -Dm644 ${nixosPluginSrc}/Model.js "$dest/shell/plugins/panels/nixos/Model.js"
+    install -Dm644 ${nixosPluginSrc}/BarWidget.qml "$dest/shell/plugins/panels/nixos/BarWidget.qml"
+    install -Dm644 ${nixosPluginSrc}/Panel.qml "$dest/shell/plugins/panels/nixos/Panel.qml"
+    install -Dm644 ${nixosPluginSrc}/i18n/en.json "$dest/shell/plugins/panels/nixos/i18n/en.json"
 
     # Plymouth logo as standard desktop icon for Omarchy apps
     install -Dm644 default/plymouth/logo.png \

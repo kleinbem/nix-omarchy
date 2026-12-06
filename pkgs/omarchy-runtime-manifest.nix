@@ -36,6 +36,18 @@
 # Arch mutation).
 {
   scripts = {
+    omarchy-nixos = {
+      class = "port-owned";
+      allow = [ "sudo" ];
+    };
+    omarchy-nix-package-install = {
+      class = "port-owned";
+      allow = [ ];
+    };
+    omarchy-nix-package-remove = {
+      class = "port-owned";
+      allow = [ ];
+    };
     omarchy-nix-provider-path = {
       class = "port-owned";
       allow = [ ];
@@ -886,6 +898,13 @@
     "install.cli.github"
     "install.cli.hunk"
     "install.gaming.tools"
+    # Pacman/git-branch channel selector has no NixOS runtime implementation
+    # (inputs live in flake.lock; omarchy-channel-set is a declarative-note stub).
+    "update.channel"
+    "update.channel.stable"
+    "update.channel.rc"
+    "update.channel.edge"
+    "update.channel.dev"
     # f2a39c4 USB/Thunderbolt approval entries were fully reverted upstream
     # at 33783b1 (the feature no longer exists there either).
   ];
