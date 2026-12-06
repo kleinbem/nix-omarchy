@@ -358,6 +358,11 @@ cmd_run_recorded() {
   case "$action" in
     apply)
       if [[ -n ${OMARCHY_NIX_APPLY_CMD:-} ]]; then
+        if [[ -z ${OMARCHY_NIX_FLAKE:-} ]]; then
+          local discovered=""
+          discovered=$(resolve_flake_dir 2>/dev/null) || discovered=""
+          [[ -z $discovered ]] || export OMARCHY_NIX_FLAKE="$discovered"
+        fi
         log "Applying NixOS configuration..."
         bash -lc "$OMARCHY_NIX_APPLY_CMD" 2>&1 | tee "$raw_log" || rc=${PIPESTATUS[0]}
       else

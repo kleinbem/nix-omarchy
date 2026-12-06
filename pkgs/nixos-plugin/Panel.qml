@@ -109,7 +109,18 @@ Item {
     onTriggered: root.refresh()
   }
 
-  readonly property string bannerMessage: {
+  readonly property string rebootBannerMessage: {
+    if (!root.rebootRequired) return ""
+    if (root.statusData.rebootReason === "kernel")
+      return strings.t("panel.rebootKernel")
+    if (root.statusData.rebootReason === "staged" && root.statusData.profileGeneration > 0)
+      return strings.t("panel.rebootStaged").arg(Commons.I18n.formatNumber(root.statusData.profileGeneration))
+    if (root.statusData.rebootReason === "staged")
+      return strings.t("panel.rebootStagedGeneric")
+    return strings.t("panel.rebootFlag")
+  }
+
+  readonly property string runBannerMessage: {
     if (root.deploying) {
       return root.statusData.cominDeploying
         ? strings.t("panel.cominDeploying")
@@ -120,23 +131,12 @@ Item {
         .arg(root.lastRun.action || "apply")
         .arg(Commons.I18n.formatNumber(root.lastRun.exitCode || 1))
     }
-    if (root.rebootRequired) {
-      if (root.statusData.rebootReason === "kernel")
-        return strings.t("panel.rebootKernel")
-      if (root.statusData.rebootReason === "staged" && root.statusData.profileGeneration > 0)
-        return strings.t("panel.rebootStaged").arg(Commons.I18n.formatNumber(root.statusData.profileGeneration))
-      if (root.statusData.rebootReason === "staged")
-        return strings.t("panel.rebootStagedGeneric")
-      return strings.t("panel.rebootFlag")
-    }
     return ""
   }
 
-  readonly property color bannerColor: {
-    if (root.lastRun.state === "failed") return Commons.Color.urgent
-    if (root.rebootRequired) return Commons.Color.warning
-    return Commons.Color.accent
-  }
+  readonly property color runBannerColor: root.lastRun.state === "failed" && !root.deploying
+    ? Commons.Color.urgent
+    : Commons.Color.accent
 
   OverlayWindow {
     id: overlay
@@ -279,18 +279,19 @@ Item {
             font.pixelSize: Style.font.caption
           }
 
-          // Status / alert banner (reboot pending, deploying, or build failed)
+          // Pending-reboot banner (kept independent of build/failure banner so a
+          // failed later run never hides a staged generation or kernel update).
           Rectangle {
-            visible: root.bannerMessage !== ""
+            visible: root.rebootBannerMessage !== ""
             width: parent.width
             radius: Style.cornerRadius
-            color: Qt.rgba(root.bannerColor.r, root.bannerColor.g, root.bannerColor.b, 0.14)
+            color: Qt.rgba(Commons.Color.warning.r, Commons.Color.warning.g, Commons.Color.warning.b, 0.14)
             border.width: 1
-            border.color: Qt.rgba(root.bannerColor.r, root.bannerColor.g, root.bannerColor.b, 0.45)
-            implicitHeight: bannerRow.implicitHeight + Style.space(12)
+            border.color: Qt.rgba(Commons.Color.warning.r, Commons.Color.warning.g, Commons.Color.warning.b, 0.45)
+            implicitHeight: rebootBannerRow.implicitHeight + Style.space(12)
 
             RowLayout {
-              id: bannerRow
+              id: rebootBannerRow
               x: Style.space(10)
               y: Style.space(6)
               width: parent.width - Style.space(20)
@@ -300,21 +301,50 @@ Item {
                 Layout.fillWidth: true
                 textFormat: Text.PlainText
                 wrapMode: Text.WordWrap
-                text: root.bannerMessage
+                text: root.rebootBannerMessage
                 color: Commons.Color.popups.text
                 font.family: Style.font.family
                 font.pixelSize: Style.font.body
               }
 
               Button {
-                visible: root.rebootRequired && !root.deploying
+                visible: !root.deploying
                 bordered: true
                 text: Model.plainSafe(strings.t("panel.action.reboot"), 40)
                 onClicked: root.triggerReboot()
               }
+            }
+          }
+
+          // Build-progress or failure banner
+          Rectangle {
+            visible: root.runBannerMessage !== ""
+            width: parent.width
+            radius: Style.cornerRadius
+            color: Qt.rgba(root.runBannerColor.r, root.runBannerColor.g, root.runBannerColor.b, 0.14)
+            border.width: 1
+            border.color: Qt.rgba(root.runBannerColor.r, root.runBannerColor.g, root.runBannerColor.b, 0.45)
+            implicitHeight: runBannerRow.implicitHeight + Style.space(12)
+
+            RowLayout {
+              id: runBannerRow
+              x: Style.space(10)
+              y: Style.space(6)
+              width: parent.width - Style.space(20)
+              spacing: Style.space(8)
+
+              Text {
+                Layout.fillWidth: true
+                textFormat: Text.PlainText
+                wrapMode: Text.WordWrap
+                text: root.runBannerMessage
+                color: Commons.Color.popups.text
+                font.family: Style.font.family
+                font.pixelSize: Style.font.body
+              }
 
               Button {
-                visible: root.lastRun.state === "failed" && root.logText !== ""
+                visible: root.lastRun.state === "failed" && !root.deploying && root.logText !== ""
                 bordered: true
                 text: Model.plainSafe(strings.t("panel.action.openLog"), 40)
                 onClicked: root.runAction("open-log", false)

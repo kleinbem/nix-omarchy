@@ -355,13 +355,17 @@ paths, empty strings, and CR/LF are rejected at evaluation time.
 ### `omarchy.commands.apply` *(nullOr (strMatching `[^\r\n]+`), default `null`)*
 
 Shell command run by `omarchy-nixos apply` in a floating presentation
-terminal (`OMARCHY_NIX_APPLY_CMD`), e.g. `"nh os switch"` or a project
-`just` recipe. `null` runs `sudo nixos-rebuild switch --flake <flakeDir>`.
+terminal (`OMARCHY_NIX_APPLY_CMD`), e.g. `"nh os switch \"$OMARCHY_NIX_FLAKE\""`
+or a project `just` recipe. `OMARCHY_NIX_FLAKE` is exported from
+`omarchy.flakeDir` (or populated best-effort via runtime discovery before
+the hook runs). `null` runs `sudo nixos-rebuild switch --flake <flakeDir>`.
 
 ### `omarchy.commands.update` *(nullOr (strMatching `[^\r\n]+`), default `null`)*
 
 Shell command run by `omarchy-update-system-pkgs` (`OMARCHY_NIX_UPDATE_CMD`)
-during `Update → Omarchy`. `null` runs `nix flake update` followed by
+during `Update → Omarchy`, e.g. `"nh os switch --update \"$OMARCHY_NIX_FLAKE\""`.
+Receives `OMARCHY_NIX_FLAKE` when `omarchy.flakeDir` is set or runtime
+discovery finds a consumer flake. `null` runs `nix flake update` followed by
 `sudo nixos-rebuild` against `<flakeDir>`.
 
 ### `omarchy.commands.rollback` *(nullOr (strMatching `[^\r\n]+`), default `null`)*

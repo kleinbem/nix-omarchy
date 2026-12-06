@@ -1584,6 +1584,10 @@ stdenv.mkDerivation (_finalAttrs: {
     echo -e "\e[32m\nUpdate system (NixOS)\e[0m"
 
     if [[ -n ''${OMARCHY_NIX_UPDATE_CMD:-} ]]; then
+      if [[ -z ''${OMARCHY_NIX_FLAKE:-} ]]; then
+        discovered_flake=$(resolve_flake_dir 2>/dev/null) || discovered_flake=""
+        [[ -z $discovered_flake ]] || export OMARCHY_NIX_FLAKE="$discovered_flake"
+      fi
       if [[ ''${OMARCHY_NIX_UPDATE_DRY_RUN:-} == 1 ]]; then
         printf 'DRY-RUN: bash -lc %q\n' "$OMARCHY_NIX_UPDATE_CMD"
       else

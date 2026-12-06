@@ -434,14 +434,18 @@
           };
       in
       {
-        apply = mkCmdOption "nh os switch" ''
+        apply = mkCmdOption ''nh os switch "$OMARCHY_NIX_FLAKE"'' ''
           Shell command run by `omarchy-nixos apply` in a presentation terminal
-          (`OMARCHY_NIX_APPLY_CMD`). `null` runs `sudo nixos-rebuild switch --flake <flakeDir>`.
+          (`OMARCHY_NIX_APPLY_CMD`). Receives `OMARCHY_NIX_FLAKE` in the environment
+          when `flakeDir` is set or runtime discovery finds a consumer flake.
+          `null` runs `sudo nixos-rebuild switch --flake <flakeDir>`.
         '';
 
-        update = mkCmdOption "nh os switch --update" ''
+        update = mkCmdOption ''nh os switch --update "$OMARCHY_NIX_FLAKE"'' ''
           Shell command run by `omarchy-update-system-pkgs` (`OMARCHY_NIX_UPDATE_CMD`).
-          `null` runs `nix flake update` followed by `sudo nixos-rebuild` against `<flakeDir>`.
+          Receives `OMARCHY_NIX_FLAKE` when `flakeDir` is set or runtime discovery
+          finds a consumer flake. `null` runs `nix flake update` followed by
+          `sudo nixos-rebuild` against `<flakeDir>`.
         '';
 
         rollback = mkCmdOption "nh os rollback" ''
