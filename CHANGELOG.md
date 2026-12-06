@@ -6,6 +6,12 @@ Upstream adaptation details and the bump checklist:
 
 ## 2026-12-06
 
+- **Per-monitor bar/dock `screens` filter & click-to-focus titlebar fix:**
+  added optional `bar.screens` and `dock.screens` output filters in `shell.json`
+  (falling back to all connected screens when no configured output matches, and
+  reporting `0` bar thickness on excluded monitors), and patched
+  `omarchy-hyprland-titlebars` (`barDeco.cpp`) so focused background windows no
+  longer intercept clicks through front windows under `follow_mouse = 2`.
 - **Bundled `nixos.system` Quickshell plugin & consumer command hooks:**
   added `omarchy.flakeDir` and `omarchy.commands.{apply,update,rollback,packageInstall,packageRemove,updateAvailable}`
   session options, `System → NixOS` (`system.nixos`) and the `nixos.system`

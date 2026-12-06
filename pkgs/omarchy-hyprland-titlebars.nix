@@ -32,6 +32,18 @@ hyprland.stdenv.mkDerivation (finalAttrs: {
     hash = "sha256-K7IHVqS0HHkJM/ytq1YF+seWB4tEs80eFJK8TAHbqbQ=";
   };
 
+  postPatch = ''
+    # Under follow_mouse = 2 (click-to-focus), Desktop::focusState()->window()
+    # stays on the background window when moving the pointer onto a window in
+    # front of it. Only fall back to the focused window when no window is under
+    # the cursor (top-edge resize band over empty desktop) so a background
+    # window's hidden titlebar never swallows clicks through a front window.
+    substituteInPlace barDeco.cpp \
+      --replace-fail \
+        'if (WINDOWATCURSOR != m_pWindow && m_pWindow != window)' \
+        'if (WINDOWATCURSOR != m_pWindow && (WINDOWATCURSOR || m_pWindow != window))'
+  '';
+
   nativeBuildInputs = [
     cmake
     pkg-config

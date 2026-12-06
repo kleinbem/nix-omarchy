@@ -254,6 +254,51 @@ pkgs.runCommand "omarchy-nixos-plugin-check"
       fail "invalid explicit OMARCHY_NIX_FLAKE must fail closed in update hook"
     fi
 
+    # 6. Per-monitor bar/dock screen filters (BarModel, DockModel, Delivery).
+    node - "$root/shell/plugins/bar/BarModel.js" \
+            "$root/shell/plugins/dock/DockModel.js" \
+            "$root/shell/plugins/notifications/Delivery.js" <<'JS'
+    const assert = require("assert");
+    const fs = require("fs");
+    const vm = require("vm");
+    const [barPath, dockPath, deliveryPath] = process.argv.slice(2);
+    const loadQmlJs = (p) => {
+      const src = fs.readFileSync(p, "utf8").replace(/^\.(?:pragma|import)\b.*$/gm, "");
+      const mod = { exports: {} };
+      return vm.runInThisContext(
+        "(function(module, exports) {\n" +
+          src +
+          "\nreturn typeof barThickness === 'function' ? Object.assign(module.exports, { barThickness }) : module.exports;\n})"
+      )(mod, mod.exports);
+    };
+    const BarModel = loadQmlJs(barPath);
+    const DockModel = loadQmlJs(dockPath);
+    const Delivery = loadQmlJs(deliveryPath);
+
+    const screens = [{ name: "HDMI-A-1" }, { name: "DP-2" }];
+    assert.deepStrictEqual(BarModel.filterScreens(screens, []), screens);
+    assert.deepStrictEqual(BarModel.filterScreens(screens, null), screens);
+    assert.deepStrictEqual(BarModel.filterScreens(screens, ["HDMI-A-1"]), [{ name: "HDMI-A-1" }]);
+    // Fail-safe: when no connected screen matches, fall back to all screens.
+    assert.deepStrictEqual(BarModel.filterScreens(screens, ["eDP-99"]), screens);
+
+    assert.deepStrictEqual(DockModel.filterScreens(screens, ["HDMI-A-1"]), [{ name: "HDMI-A-1" }]);
+    assert.deepStrictEqual(DockModel.filterScreens(screens, ["eDP-99"]), screens);
+
+    assert.strictEqual(BarModel.barSizeFor({ "HDMI-A-1": 26, "DP-2": 0 }, "HDMI-A-1", 26), 26);
+    assert.strictEqual(BarModel.barSizeFor({ "HDMI-A-1": 26, "DP-2": 0 }, "DP-2", 26), 0);
+    assert.strictEqual(BarModel.barSizeFor({ "HDMI-A-1": 26 }, "UNKNOWN", 26), 26);
+
+    const mockBar = {
+      barHidden: false,
+      barSize: 26,
+      barSizeFor: (name) => BarModel.barSizeFor({ "HDMI-A-1": 26, "DP-2": 0 }, name, 26),
+    };
+    assert.strictEqual(Delivery.barThickness(mockBar, "HDMI-A-1", 26), 26);
+    assert.strictEqual(Delivery.barThickness(mockBar, "DP-2", 26), 0);
+    assert.strictEqual(Delivery.barThickness({ barHidden: false, barSize: 0 }, "DP-2", 26), 26);
+    JS
+
     echo "omarchy-nixos-plugin check OK"
     touch "$out"
   ''
