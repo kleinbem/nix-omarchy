@@ -3178,6 +3178,10 @@ stdenv.mkDerivation (_finalAttrs: {
     install -Dm644 ${nixosPluginSrc}/Panel.qml "$dest/shell/plugins/panels/nixos/Panel.qml"
     install -Dm644 ${nixosPluginSrc}/i18n/en.json "$dest/shell/plugins/panels/nixos/i18n/en.json"
 
+    # Optional per-monitor bar/dock output filtering (`bar.screens` / `dock.screens`).
+    # no-link: downstream multi-monitor UX extension (upstream closed #6231; guarded by exact-match patch)
+    ${python3}/bin/python3 ${./patch-shell-screens.py} "$dest/shell"
+
     # Plymouth logo as standard desktop icon for Omarchy apps
     install -Dm644 default/plymouth/logo.png \
       "$out/share/icons/hicolor/256x256/apps/omarchy.png"
