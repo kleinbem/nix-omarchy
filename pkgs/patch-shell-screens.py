@@ -274,6 +274,8 @@ patch_exact(
     ],
 )
 
+# no-link: NixOS consumers can exclude optional `owe` from `omarchy.exclude_packages`
+# while upstream assumes `owe` is always installed on Arch.
 patch_exact(
     "services/BackgroundIntro.qml",
     [
@@ -286,12 +288,14 @@ patch_exact(
     property bool didStart: false
     onStarted: {
       didStart = true
+      consecutiveFailures = 0
       token = root.themeToken
     }
     onRunningChanged: {
-      if (running) {
-        didStart = false
-      } else if (!didStart && (root.themeToken || root.cover)) {
+      if (running) return
+      var started = didStart
+      didStart = false
+      if (!started && (root.themeToken || root.cover)) {
         consecutiveFailures += 1
         if (consecutiveFailures >= 3) {
           framePoll.stop()

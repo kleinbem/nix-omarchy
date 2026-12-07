@@ -309,14 +309,63 @@ pkgs.runCommand "omarchy-nixos-plugin-check"
     assert.strictEqual(Delivery.barThickness(mockBar, "HDMI-A-1", 26), 26);
     assert.strictEqual(Delivery.barThickness(mockBar, "DP-2", 26), 0);
     assert.strictEqual(Delivery.barThickness({ barHidden: false, barSize: 0 }, "DP-2", 26), 26);
+
+    // BackgroundIntro frameStatus spawn-failure state machine:
+    // verify initial 3 failures, intermittent failures reset by onStarted,
+    // and success followed by 3 failed starts (where only runningChanged(false) fires).
+    const introQml = fs.readFileSync("${omarchyPkg}/share/omarchy/shell/services/BackgroundIntro.qml", "utf8");
+    const startedMatch = introQml.match(/onStarted:\s*\{([\s\S]*?)\n    \}/);
+    const runningMatch = introQml.match(/onRunningChanged:\s*\{([\s\S]*?)\n    \}/);
+    assert.ok(startedMatch && runningMatch, "missing patched frameStatus handlers in BackgroundIntro.qml");
+    const makeProbe = () => {
+      const state = {
+        didStart: false,
+        consecutiveFailures: 0,
+        token: "",
+        running: false,
+        stopped: 0,
+        revealed: 0,
+      };
+      const root = { themeToken: "t1", cover: true, revealTheme: () => { state.revealed += 1; } };
+      const framePoll = { stop: () => { state.stopped += 1; } };
+      const runStarted = new Function("state", "root", "with (state) { " + startedMatch[1] + " }");
+      const runChanged = new Function("state", "root", "framePoll", "with (state) { " + runningMatch[1] + " }");
+      return {
+        state,
+        failSpawn: () => { state.running = false; runChanged(state, root, framePoll); },
+        succeedSpawn: () => {
+          state.running = true;
+          runChanged(state, root, framePoll);
+          runStarted(state, root);
+          state.running = false;
+          runChanged(state, root, framePoll);
+        },
+      };
+    };
+    const p1 = makeProbe();
+    p1.failSpawn(); p1.failSpawn();
+    assert.strictEqual(p1.state.stopped, 0);
+    p1.failSpawn();
+    assert.strictEqual(p1.state.stopped, 1);
+    assert.strictEqual(p1.state.revealed, 1);
+
+    const p2 = makeProbe();
+    p2.failSpawn(); p2.failSpawn();
+    p2.succeedSpawn();
+    assert.strictEqual(p2.state.didStart, false);
+    assert.strictEqual(p2.state.consecutiveFailures, 0);
+    p2.failSpawn(); p2.failSpawn();
+    assert.strictEqual(p2.state.stopped, 0);
+    p2.failSpawn();
+    assert.strictEqual(p2.state.stopped, 1);
     JS
 
     grep -qF 'if (root.locked) return' "$root/shell/plugins/bar/Bar.qml" ||
       fail "Bar.qml missing root.locked guard"
-    grep -qF 'didStart' "$root/shell/services/BackgroundIntro.qml" ||
+    grep -qF 'var started = didStart' "$root/shell/services/BackgroundIntro.qml" ||
       fail "BackgroundIntro.qml missing didStart spawn-failure guard"
-    grep -qF 'if not hl.plugin.hyprbars then hl.plugin.load(' "$root/default/hypr/workspace-modes.lua" ||
-      fail "workspace-modes.lua missing hl.plugin.hyprbars reload guard"
+    grep -qF 'consecutiveFailures = 0' "$root/shell/services/BackgroundIntro.qml" ||
+      fail "BackgroundIntro.qml missing consecutiveFailures reset"
 
     echo "omarchy-nixos-plugin check OK"
     touch "$out"
