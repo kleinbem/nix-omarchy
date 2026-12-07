@@ -214,13 +214,15 @@ stdenv.mkDerivation (_finalAttrs: {
             '["/usr/bin/python3", Quickshell.env("OMARCHY_PATH") + "/default/input-methods/indicator.py"]' \
             '[Quickshell.env("OMARCHY_PATH") + "/bin/omarchy-input-method-indicator", Quickshell.env("OMARCHY_PATH") + "/default/input-methods/indicator.py"]'
 
-        # Floating-workspace titlebars: Hyprland loads the plugin from a
-        # fixed /usr/lib path on Arch (and skips titlebars when it is
-        # absent). Point the Lua loader at the packaged plugin's store
-        # path.
+        # Floating-workspace titlebars: point the Lua loader at the packaged
+        # plugin's store path, and skip loading when `hyprbars` is already
+        # registered so a live rebuild to a new store hash never double-loads
+        # a conflicting `hyprbars` plugin (no-link: NixOS per-build store paths).
         substituteInPlace default/hypr/workspace-modes.lua \
           --replace-fail '"/usr/lib/omarchy-hyprland-titlebars/titlebars.so"' \
-            '"${hyprlandTitlebars}/lib/omarchy-hyprland-titlebars/titlebars.so"'
+            '"${hyprlandTitlebars}/lib/omarchy-hyprland-titlebars/titlebars.so"' \
+          --replace-fail '  hl.plugin.load(TITLEBARS)' \
+            '  if not hl.plugin.hyprbars then hl.plugin.load(TITLEBARS) end'
 
         # Detach io.popen write children (e.g. superwhisper shortcut-bridge) via
         # double-fork while keeping stdin (fd 0) attached to the pipe, so

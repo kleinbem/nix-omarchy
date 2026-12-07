@@ -289,6 +289,11 @@ pkgs.runCommand "omarchy-nixos-plugin-check"
     assert.deepStrictEqual(DockModel.filterScreens(screens, { 0: "HDMI-A-1", length: 1 }), [{ name: "HDMI-A-1" }]);
     assert.deepStrictEqual(DockModel.filterScreens(screens, ["eDP-99"]), screens);
 
+    assert.strictEqual(BarModel.isBarLocked(null), false);
+    assert.strictEqual(BarModel.isBarLocked({}), false);
+    assert.strictEqual(BarModel.isBarLocked({ locked: "true" }), false);
+    assert.strictEqual(BarModel.isBarLocked({ locked: true }), true);
+
     assert.strictEqual(BarModel.barSizeFor({ "HDMI-A-1": 26, "DP-2": 0 }, "HDMI-A-1", 26), 26);
     assert.strictEqual(BarModel.barSizeFor({ "HDMI-A-1": 26, "DP-2": 0 }, "DP-2", 26), 0);
     assert.strictEqual(BarModel.barSizeFor({ "DP-2": null, "DP-3": "", "DP-4": false }, "DP-2", 26), 26);
@@ -305,6 +310,13 @@ pkgs.runCommand "omarchy-nixos-plugin-check"
     assert.strictEqual(Delivery.barThickness(mockBar, "DP-2", 26), 0);
     assert.strictEqual(Delivery.barThickness({ barHidden: false, barSize: 0 }, "DP-2", 26), 26);
     JS
+
+    grep -qF 'if (root.locked) return' "$root/shell/plugins/bar/Bar.qml" ||
+      fail "Bar.qml missing root.locked guard"
+    grep -qF 'didStart' "$root/shell/services/BackgroundIntro.qml" ||
+      fail "BackgroundIntro.qml missing didStart spawn-failure guard"
+    grep -qF 'if not hl.plugin.hyprbars then hl.plugin.load(' "$root/default/hypr/workspace-modes.lua" ||
+      fail "workspace-modes.lua missing hl.plugin.hyprbars reload guard"
 
     echo "omarchy-nixos-plugin check OK"
     touch "$out"

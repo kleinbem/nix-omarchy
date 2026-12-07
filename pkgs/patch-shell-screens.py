@@ -1,4 +1,5 @@
-# Apply fail-closed per-monitor screen filtering (`bar.screens`, `dock.screens`)
+# Apply fail-closed multi-monitor screen filtering (`bar.screens`, `dock.screens`),
+# bar position/layout locking (`bar.locked`), and missing-`owe` poll termination
 # to Omarchy's vendored Quickshell files. Every replacement requires an exact
 # single match so an upstream reshape fails the package build immediately.
 import pathlib
@@ -53,6 +54,10 @@ patch_exact(
             FILTER_SCREENS_FN
             + """
 
+function isBarLocked(config) {
+  return !!(config && config.locked === true)
+}
+
 function barSizeFor(sizes, screenName, fallback) {
   var name = String(screenName || "")
   if (sizes && Object.prototype.hasOwnProperty.call(sizes, name)) {
@@ -65,7 +70,7 @@ function barSizeFor(sizes, screenName, fallback) {
         ),
         (
             "    barSizeFor: barSizeFor,",
-            "    isScreenSequence: isScreenSequence,\n    filterScreens: filterScreens,\n    barSizeFor: barSizeFor,",
+            "    isScreenSequence: isScreenSequence,\n    filterScreens: filterScreens,\n    isBarLocked: isBarLocked,\n    barSizeFor: barSizeFor,",
         ),
     ],
 )
@@ -76,8 +81,16 @@ patch_exact(
         (
             "  property var layoutConfig: fallbackBarConfig.layout",
             """  property var layoutConfig: fallbackBarConfig.layout
+  property bool locked: false
   property var configuredScreens: []
   readonly property var activeScreens: BarModel.filterScreens(Quickshell.screens, root.configuredScreens)""",
+        ),
+        (
+            """  function beginBarMove(window) {
+    barMoveWindow = window""",
+            """  function beginBarMove(window) {
+    if (root.locked) return
+    barMoveWindow = window""",
         ),
         (
             """  readonly property var screenBarSizes: {
@@ -108,9 +121,31 @@ patch_exact(
         ),
         (
             "    layoutConfig = normalizeLayout(config.layout)\n    barConfigSerial++",
-            """    configuredScreens = BarModel.isScreenSequence(config.screens) ? Array.prototype.slice.call(config.screens) : []
+            """    locked = BarModel.isBarLocked(config)
+    if (locked) {
+      if (barMoveActive) clearBarMove()
+      if (barDragSource) clearBarDrag()
+    }
+    configuredScreens = BarModel.isScreenSequence(config.screens) ? Array.prototype.slice.call(config.screens) : []
     layoutConfig = normalizeLayout(config.layout)
     barConfigSerial++""",
+        ),
+        (
+            """    function startDrag(x, y) {
+      if (dragging) return""",
+            """    function startDrag(x, y) {
+      if (dragging || root.locked) return""",
+        ),
+        (
+            """    onDoubleClicked: function(mouse) {
+      if (suppressClick) {""",
+            """    onDoubleClicked: function(mouse) {
+      if (root.locked) return
+      if (suppressClick) {""",
+        ),
+        (
+            '      readonly property bool canReorder: root.shell && typeof root.shell.mutateShellConfig === "function"',
+            '      readonly property bool canReorder: !root.locked && !!root.shell && typeof root.shell.mutateShellConfig === "function"',
         ),
         (
             """  Variants {
@@ -235,6 +270,35 @@ patch_exact(
 
     delegate: Component {
       DockMovePreview {""",
+        ),
+    ],
+)
+
+patch_exact(
+    "services/BackgroundIntro.qml",
+    [
+        (
+            """    property string token: ""
+    property int consecutiveFailures: 0
+    onStarted: token = root.themeToken""",
+            """    property string token: ""
+    property int consecutiveFailures: 0
+    property bool didStart: false
+    onStarted: {
+      didStart = true
+      token = root.themeToken
+    }
+    onRunningChanged: {
+      if (running) {
+        didStart = false
+      } else if (!didStart && (root.themeToken || root.cover)) {
+        consecutiveFailures += 1
+        if (consecutiveFailures >= 3) {
+          framePoll.stop()
+          root.revealTheme()
+        }
+      }
+    }""",
         ),
     ],
 )
