@@ -2,8 +2,8 @@
 # Qt6 Widgets C++ app built with CMake/Ninja (C++23): it talks to the
 # compositor directly through the ext-image-copy-capture / wlr virtual
 # pointer protocols, whose client bindings are generated at build time with
-# wayland-scanner, and places its overlays via LayerShellQt. Pinned to
-# release tag v1.21.0, the version omacom/omarchy-pkgs packages.
+# wayland-scanner, and places its overlays via LayerShellQt. Built from the
+# release tag named by `version`, which the auto-update workflow bumps.
 #
 # Differs from the Arch PKGBUILD:
 #   - CMakeLists hardcodes /usr/share/wayland-protocols for the ext-*
@@ -38,13 +38,13 @@
 
 stdenv.mkDerivation (finalAttrs: {
   pname = "omasnap";
-  version = "1.26.2";
+  version = "1.27.0";
 
   src = fetchFromGitHub {
     owner = "omacom";
     repo = "omasnap";
     rev = "v${finalAttrs.version}";
-    hash = "sha256-4mNe+ZOaBV/nrSd9Wos+eBR+vb/1HQOrD5J2mlJ2uck=";
+    hash = "sha256-filquoTe+UG0OrttEuFKhk8AxXJWe11Ju9olR57BYnA=";
   };
 
   nativeBuildInputs = [
