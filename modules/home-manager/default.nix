@@ -46,6 +46,9 @@ let
   upstreamConfig = pkg: "${pkg}/share/omarchy/config";
   omarchyPathOf = pkg: "${pkg}/share/omarchy";
 
+  # The running compositor's hyprctl; standalone Home Manager falls back to nixpkgs.
+  hyprlandPkg = osConfig.programs.hyprland.package or pkgs.hyprland;
+
   # Targets Home Manager links itself, relative to $HOME: home.file, which
   # also carries xdg.configFile/dataFile/stateFile.
   hmTargets = map (file: file.target) (
@@ -516,6 +519,26 @@ in
             fi
           done
         '';
+
+        # Hyprland autoreloads on each file event, so a switch that relinks
+        # ~/.config/hypr catches a file mid-swap and the error banner sticks.
+        # One reload after every config step clears it.
+        home.activation.omarchyHyprlandReload =
+          lib.hm.dag.entryAfter
+            [
+              "linkGeneration"
+              "omarchySeedUserConfig"
+              "omarchyThemeRender"
+            ]
+            ''
+              for omarchy_hypr_sock in "/run/user/$(id -u)/hypr"/*/.socket.sock; do
+                [ -S "$omarchy_hypr_sock" ] || continue
+                omarchy_hypr_sig="$(basename "$(dirname "$omarchy_hypr_sock")")"
+                run --silence env XDG_RUNTIME_DIR="/run/user/$(id -u)" \
+                  HYPRLAND_INSTANCE_SIGNATURE="$omarchy_hypr_sig" \
+                  ${pkgs.coreutils}/bin/timeout 5 ${lib.getExe' hyprlandPkg "hyprctl"} reload || true
+              done
+            '';
 
         # --- Class 5: default browser (upstream provision-user parity) ---
 

@@ -126,6 +126,13 @@ let
       flake.home.activation.omarchyDefaultBrowser.data == "";
     "the skill-dir relocation runs between writeBoundary and linkGeneration" =
       lib.elem "writeBoundary" skillSafety.after && lib.elem "linkGeneration" skillSafety.before;
+    "Hyprland reloads after every step that writes its config" =
+      lib.all (step: lib.elem step flake.home.activation.omarchyHyprlandReload.after) [
+        "linkGeneration"
+        "omarchySeedUserConfig"
+        "omarchyThemeRender"
+      ]
+      && lib.hasInfix "hyprctl reload" flake.home.activation.omarchyHyprlandReload.data;
   };
   failed = lib.attrNames (lib.filterAttrs (_: ok: !ok) cases);
 in
