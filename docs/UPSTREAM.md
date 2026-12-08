@@ -7,12 +7,11 @@ either deliberate NixOS-isms or known gaps, not features.
 ## What Omarchy is (from upstream)
 
 Omarchy is DHH's "Beautiful, Modern & Opinionated Linux", a Wayland
-desktop distribution, currently on the Quattro generation
-(`4.5.0-rc1` released 2026-10-20; this port tracks the `quattro` branch
-at `3c7027d`, an October 22 snapshot after that release candidate).
-Stable `4.0.6` (2026-10-19) is a divergent backport line. The vendored
-`version` file still reads `4.0.0.alpha`. This port tracks Quattro via
-the `omarchy-src` flake input.
+desktop distribution, currently on the Quattro generation, developed on
+upstream's `quattro` branch. This port pins the `omarchy-src` flake input
+to the commit of an Omarchy release (the comment above it in `flake.nix`
+names the release); the `upstream-canary` workflow builds against
+`quattro` nightly.
 
 The README on GitHub is intentionally minimal ("Read more at
 [omarchy.org](https://omarchy.org)"). The real philosophy is in the
@@ -289,7 +288,7 @@ file fails the build until classified). Summary by class:
 
 ## When upstream updates
 
-Update `inputs.omarchy-src.url` in `flake.nix` to the target revision first, then:
+Point `inputs.omarchy-src.url` in `flake.nix` at the release's commit (`github:omacom/omarchy/<sha>`), then:
 
 ```bash
 nix flake lock --update-input omarchy-src
@@ -314,7 +313,7 @@ against the previous one.
 
 ### 1. Bump and build
 
-Update `inputs.omarchy-src.url` in `flake.nix` to the intended upstream revision first, then lock and check:
+Point `inputs.omarchy-src.url` in `flake.nix` at the release's commit (`github:omacom/omarchy/<sha>`), then lock and check:
 
 ```bash
 nix flake lock --update-input omarchy-src

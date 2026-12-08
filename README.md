@@ -11,7 +11,7 @@ config (≥0.56) and ~540 `omarchy-*` bash scripts, themed by a TOML + template
 engine.
 
 This project ports that to NixOS **by vendoring upstream**, not by
-hand-translating it. The upstream `basecamp/omarchy` quattro tree is packaged
+hand-translating it. The upstream `omacom/omarchy` tree, pinned to a release, is packaged
 as a Nix derivation and wired into a NixOS module + a Home-Manager module, so
 the desktop you get is the real Omarchy desktop, not a reimplementation.
 
@@ -466,7 +466,7 @@ docs/                  # install.md, options.md, UPSTREAM.md, vm.md,
 
 ## Updating upstream
 
-Update `inputs.omarchy-src.url` in [`flake.nix`](flake.nix) to the target revision first, then refresh the lock entry and run acceptance checks:
+Point `inputs.omarchy-src.url` in [`flake.nix`](flake.nix) at the release's commit (`github:omacom/omarchy/<sha>`), then refresh the lock entry and run acceptance checks:
 
 ```bash
 nix flake lock --update-input omarchy-src
