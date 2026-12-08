@@ -170,7 +170,7 @@ nix flake lock --update-input omarchy-src
 nix flake check
 ```
 
-Commit `flake.lock` together with any adaptation fixes the new upstream rev
+Commit `flake.nix` and `flake.lock` together with any adaptation fixes the new upstream rev
 requires (renamed files, new bin scripts, new theme templates). One revision,
 one commit.
 

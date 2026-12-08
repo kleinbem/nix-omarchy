@@ -473,7 +473,7 @@ nix flake lock --update-input omarchy-src
 nix flake check
 ```
 
-Commit `flake.lock` together with any adaptation fixes the new upstream rev
+Commit `flake.nix` and `flake.lock` together with any adaptation fixes the new upstream rev
 requires. One revision, one commit. Follow the full bump checklist in
 [`docs/UPSTREAM.md`](docs/UPSTREAM.md); `--replace-fail` patches fail
 loudly when upstream shifts under them.

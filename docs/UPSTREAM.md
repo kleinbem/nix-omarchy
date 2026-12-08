@@ -493,5 +493,5 @@ changes to those paths.
 
 ### 4. Commit
 
-One revision = one commit. Include `flake.lock` + any adaptation fixes
+One revision = one commit. Include `flake.nix`, `flake.lock` + any adaptation fixes
 from steps 1–2 together. Do not split a bump across commits.
