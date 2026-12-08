@@ -12,11 +12,11 @@ upstream closed unmerged).
 
 ## Hard rules
 
-- **This project is vendored, not rewritten.** The upstream `basecamp/omarchy`
-  tree (the `quattro` branch) is packaged as a Nix derivation; we do not
-  hand-translate bash scripts, QML, or Lua into Nix. Updating to a newer
-  Omarchy release means `nix flake lock --update-input omarchy-src` + rebuild,
-  not editing modules.
+- **This project is vendored, not rewritten.** The upstream `omacom/omarchy`
+  tree is packaged as a Nix derivation, pinned to a release's commit; we do
+  not hand-translate bash scripts, QML, or Lua into Nix. Updating to a newer
+  Omarchy release means pointing `omarchy-src` at that release's commit,
+  relocking + rebuild, not editing modules.
 
 ## Architecture (one paragraph)
 
@@ -77,9 +77,11 @@ NixOS-specific commands share one consumer-flake resolver
 
 - `nixpkgs` → `nixos-26.05` (stable, so consumers on a stable NixOS install
   do NOT get shifted to unstable by `nixos-rebuild switch --flake`).
-- `omarchy-src` → `github:basecamp/omarchy/quattro`, `flake = false` (it is not
-  a flake; we vendor it). Upstream renamed the org to `omacom/omarchy`
-  (2026-09); the old URL redirects, so the input is unchanged.
+- `omarchy-src` → `github:omacom/omarchy/<sha>`, `flake = false` (it is not a
+  flake; we vendor it), pinned to the commit of an Omarchy release so users
+  only get tested releases. `nix flake update` cannot move it; a bump edits
+  the URL. Upstream development happens on the `quattro` branch, which the
+  upstream canary below builds against.
 - `hyprland` → `github:hyprwm/Hyprland`, pinned to a release commit (needs
   ≥0.56 for the Lua config; stable nixpkgs carries 0.55). Its own nixpkgs
   also provides `hardware.graphics.package`/`package32` (Mesa), so the
@@ -134,8 +136,13 @@ Together they cover what `nix flake check` evaluates and builds; running
 it locally before a commit stays the rule. `nightly` is an input canary:
 `nix flake update` in its own checkout (nothing is committed), then the
 full `nix flake check`, the package build and
-`nix flake check --all-systems --no-build`, so upstream breakage shows up
-before the next bump.
+`nix flake check --all-systems --no-build`. Because `omarchy-src` is pinned
+to a release, that update does not reach upstream; the public
+`upstream-canary` workflow (`.github/workflows/upstream-canary.yaml`) builds
+nightly with `--override-input omarchy-src github:omacom/omarchy/quattro`,
+so upstream breakage shows up before the next release bump. Until the
+Forgejo lanes are activated, that GitHub workflow is the only upstream check;
+the Forgejo `nightly` needs the same override when it goes live.
 
 ## Out of scope (do not do unless explicitly asked)
 
@@ -163,12 +170,14 @@ before the next bump.
 
 ## Updating upstream
 
+Point `inputs.omarchy-src.url` in `flake.nix` at the release's commit (`github:omacom/omarchy/<sha>`), then:
+
 ```bash
 nix flake lock --update-input omarchy-src
 nix flake check
 ```
 
-Commit `flake.lock` together with any adaptation fixes the new upstream rev
+Commit `flake.nix` and `flake.lock` together with any adaptation fixes the new upstream rev
 requires (renamed files, new bin scripts, new theme templates). One revision,
 one commit.
 

@@ -1,0 +1,59 @@
+name: Upstream canary
+
+# omarchy-src is pinned to a release commit, so nothing else exercises
+# upstream's quattro branch between bumps. This builds against it, with the
+# pin and the lock untouched, so breakage shows up before the next release.
+
+on:
+  schedule:
+    - cron: '45 3 * * *' # 03:45 UTC daily
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: upstream-canary
+  cancel-in-progress: true
+
+env:
+  QUATTRO: github:omacom/omarchy/quattro
+
+jobs:
+  canary:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: kleinbem/actions/nix-setup@d5aec5d8fbed30867e0b2c1d781992844240ee1e # v1.10.0
+        with:
+          nix-path: nixpkgs=channel:nixos-unstable
+          free-disk-space: "true"
+          netbird-setup-key: ${{ secrets.NETBIRD_SETUP_KEY_EPHEMERAL }}
+          attic-token: ${{ secrets.ATTIC_PULL_TOKEN }}
+      # Resolve the branch once, so every step tests the same commit.
+      - name: Resolve the upstream revision under test
+        run: |
+          rev=$(nix flake metadata --json --override-input omarchy-src "$QUATTRO" |
+            jq -er '.locks.nodes["omarchy-src"].locked.rev')
+          echo "Testing omacom/omarchy@$rev"
+          echo "QUATTRO=github:omacom/omarchy/$rev" >> "$GITHUB_ENV"
+      - name: Build omarchy against quattro
+        run: nix build -L --no-link --override-input omarchy-src "$QUATTRO" .#packages.x86_64-linux.omarchy
+      - name: Evaluate every output
+        run: nix flake check --no-build --override-input omarchy-src "$QUATTRO"
+      # The checks that compare against the vendored tree, so they break first
+      # when upstream moves files, scripts or migrations.
+      - name: Run upstream-sensitive checks
+        run: >
+          nix build -L --no-link --override-input omarchy-src "$QUATTRO"
+          .#checks.x86_64-linux.omarchy-build-guards
+          .#checks.x86_64-linux.omarchy-bash-syntax
+          .#checks.x86_64-linux.omarchy-shebangs
+          .#checks.x86_64-linux.omarchy-etc-parity
+          .#checks.x86_64-linux.omarchy-menu-guards
+          .#checks.x86_64-linux.omarchy-migration-adapters
+          .#checks.x86_64-linux.omarchy-migration-parity
+          .#checks.x86_64-linux.omarchy-migrations
+          .#checks.x86_64-linux.omarchy-runtime
