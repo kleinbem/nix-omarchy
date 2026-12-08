@@ -102,5 +102,24 @@ pkgs.runCommand "omarchy-migrations-check" { nativeBuildInputs = [ pkgs.jq ]; } 
     { echo "migration did not receive the caller's stdin: $(cat "$R/a-stdin")"; exit 1; }
   [[ ! -e $R/a-fd3-open ]] || { echo "the pending-list fd 3 leaked into the migration"; exit 1; }
 
+  # Every user-safe migration or adapter that copies from the packaged
+  # $OMARCHY_PATH store tree into $HOME must strip the store's 0444 mode
+  # (--no-preserve=mode) so destinations stay writable across re-runs.
+  user_safe_list=$(jq -r 'to_entries[] | select(.value == "user-safe") | .key' ${manifestJson})
+  for f in $user_safe_list; do
+    if grep -E '\bcp\b' "${vendored}/$f" | grep -E 'OMARCHY_PATH|\$shipped|\$source' | grep -qv -- '--no-preserve=mode'; then
+      echo "user-safe migration $f copies from store without --no-preserve=mode:"
+      grep -E '\bcp\b' "${vendored}/$f" | grep -E 'OMARCHY_PATH|\$shipped|\$source' | grep -v -- '--no-preserve=mode'
+      exit 1
+    fi
+  done
+  for f in $adapter_list; do
+    if grep -E '\bcp\b' "${adapters}/$f" | grep -E 'OMARCHY_PATH|\$shipped|\$source' | grep -qv -- '--no-preserve=mode'; then
+      echo "adapter migration $f copies from store without --no-preserve=mode:"
+      grep -E '\bcp\b' "${adapters}/$f" | grep -E 'OMARCHY_PATH|\$shipped|\$source' | grep -v -- '--no-preserve=mode'
+      exit 1
+    fi
+  done
+
   touch $out
 ''

@@ -488,6 +488,21 @@ stdenv.mkDerivation (_finalAttrs: {
             'cp -f --no-preserve=mode "$OMARCHY_PATH/applications/omarchy-browser.desktop" ~/.local/share/applications/' \
           --replace-fail 'cp "$OMARCHY_PATH/config/hyprland-mimeapps.list" "$list"' \
             'cp --no-preserve=mode "$OMARCHY_PATH/config/hyprland-mimeapps.list" "$list"'
+        # v4.6.0 user-safe migrations copying store files into $HOME: without
+        # -f --no-preserve=mode, /nix/store's 0444 mode makes the destination
+        # read-only and breaks subsequent overwrites with EACCES.
+        substituteInPlace migrations/1793565796.sh \
+          --replace-fail 'cp "$OMARCHY_PATH/config/opencode/cli.json" "$cli_config"' \
+            'cp -f --no-preserve=mode "$OMARCHY_PATH/config/opencode/cli.json" "$cli_config"'
+        substituteInPlace migrations/1794495065.sh \
+          --replace-fail 'cp "$OMARCHY_PATH/applications/omarchy-terminal.desktop" "$OMARCHY_PATH/applications/omarchy-browser.desktop" ~/.local/share/applications/' \
+            'cp -f --no-preserve=mode "$OMARCHY_PATH/applications/omarchy-terminal.desktop" "$OMARCHY_PATH/applications/omarchy-browser.desktop" ~/.local/share/applications/'
+        substituteInPlace migrations/1795080474.sh \
+          --replace-fail 'cp "$OMARCHY_PATH/applications/Game Vibes.desktop" "$launcher"' \
+            'cp -f --no-preserve=mode "$OMARCHY_PATH/applications/Game Vibes.desktop" "$launcher"'
+        substituteInPlace migrations/1796163594.sh \
+          --replace-fail 'cp "$shipped" "$staging/config.toml"' \
+            'cp -f --no-preserve=mode "$shipped" "$staging/config.toml"'
 
         # Selecting the declarative dictation package initializes only user
         # state; a missing package needs a rebuild rather than an Arch
