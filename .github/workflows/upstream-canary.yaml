@@ -32,8 +32,13 @@ jobs:
           free-disk-space: "true"
           netbird-setup-key: ${{ secrets.NETBIRD_SETUP_KEY_EPHEMERAL }}
           attic-token: ${{ secrets.ATTIC_PULL_TOKEN }}
-      - name: Show the upstream revision under test
-        run: nix flake metadata --json --override-input omarchy-src "$QUATTRO" | jq -r '.locks.nodes["omarchy-src"].locked.rev'
+      # Resolve the branch once, so every step tests the same commit.
+      - name: Resolve the upstream revision under test
+        run: |
+          rev=$(nix flake metadata --json --override-input omarchy-src "$QUATTRO" |
+            jq -er '.locks.nodes["omarchy-src"].locked.rev')
+          echo "Testing omacom/omarchy@$rev"
+          echo "QUATTRO=github:omacom/omarchy/$rev" >> "$GITHUB_ENV"
       - name: Build omarchy against quattro
         run: nix build -L --no-link --override-input omarchy-src "$QUATTRO" .#packages.x86_64-linux.omarchy
       - name: Evaluate every output
