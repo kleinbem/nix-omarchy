@@ -49,6 +49,23 @@ let
   # The running compositor's hyprctl; standalone Home Manager falls back to nixpkgs.
   hyprlandPkg = osConfig.programs.hyprland.package or pkgs.hyprland;
 
+  # Reload every live Hyprland once the 1-minute load is below the core count
+  # (at most ~3 min of waiting), so the reload fits Hyprland's 1.5 s budget.
+  hyprlandReloadScript = pkgs.writeShellScript "omarchy-hyprland-reload" ''
+    PATH=${lib.makeBinPath [ pkgs.coreutils ]}
+    cores=$(nproc)
+    for _ in $(seq 18); do
+      read -r load _ < /proc/loadavg
+      [ "''${load%%.*}" -lt "$cores" ] && break
+      sleep 10
+    done
+    for sock in "$XDG_RUNTIME_DIR"/hypr/*/.socket.sock; do
+      [ -S "$sock" ] || continue
+      HYPRLAND_INSTANCE_SIGNATURE="$(basename "$(dirname "$sock")")" \
+        timeout 5 ${lib.getExe' hyprlandPkg "hyprctl"} reload >/dev/null || true
+    done
+  '';
+
   # Targets Home Manager links itself, relative to $HOME: home.file, which
   # also carries xdg.configFile/dataFile/stateFile.
   hmTargets = map (file: file.target) (
@@ -522,7 +539,8 @@ in
 
         # Hyprland autoreloads on each file event, so a switch that relinks
         # ~/.config/hypr catches a file mid-swap and the error banner sticks.
-        # One reload after every config step clears it.
+        # The fixing reload runs from a timer once load drops: Hyprland aborts
+        # a config reload after 1.5 s, which a busy switch easily exceeds.
         home.activation.omarchyHyprlandReload =
           lib.hm.dag.entryAfter
             [
@@ -531,13 +549,12 @@ in
               "omarchyThemeRender"
             ]
             ''
-              for omarchy_hypr_sock in "/run/user/$(id -u)/hypr"/*/.socket.sock; do
-                [ -S "$omarchy_hypr_sock" ] || continue
-                omarchy_hypr_sig="$(basename "$(dirname "$omarchy_hypr_sock")")"
+              if [ -n "$(${pkgs.findutils}/bin/find "/run/user/$(id -u)/hypr" -maxdepth 2 -name .socket.sock -type s 2>/dev/null)" ]; then
                 run --silence env XDG_RUNTIME_DIR="/run/user/$(id -u)" \
-                  HYPRLAND_INSTANCE_SIGNATURE="$omarchy_hypr_sig" \
-                  ${pkgs.coreutils}/bin/timeout 5 ${lib.getExe' hyprlandPkg "hyprctl"} reload || true
-              done
+                  ${pkgs.systemd}/bin/systemd-run --user --collect --quiet \
+                  --unit=omarchy-hyprland-reload --on-active=20s \
+                  ${hyprlandReloadScript} || true
+              fi
             '';
 
         # --- Class 5: default browser (upstream provision-user parity) ---

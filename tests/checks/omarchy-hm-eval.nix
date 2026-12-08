@@ -132,7 +132,7 @@ let
         "omarchySeedUserConfig"
         "omarchyThemeRender"
       ]
-      && lib.hasInfix "hyprctl reload" flake.home.activation.omarchyHyprlandReload.data;
+      && lib.hasInfix "systemd-run --user" flake.home.activation.omarchyHyprlandReload.data;
   };
   failed = lib.attrNames (lib.filterAttrs (_: ok: !ok) cases);
 in
