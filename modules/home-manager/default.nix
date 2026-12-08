@@ -550,6 +550,10 @@ in
             ]
             ''
               if [ -n "$(${pkgs.findutils}/bin/find "/run/user/$(id -u)/hypr" -maxdepth 2 -name .socket.sock -type s 2>/dev/null)" ]; then
+                # A reload still queued from an earlier switch could fire mid-relink; the latest switch owns it.
+                run --silence env XDG_RUNTIME_DIR="/run/user/$(id -u)" \
+                  ${pkgs.systemd}/bin/systemctl --user stop \
+                  omarchy-hyprland-reload.timer omarchy-hyprland-reload.service 2>/dev/null || true
                 run --silence env XDG_RUNTIME_DIR="/run/user/$(id -u)" \
                   ${pkgs.systemd}/bin/systemd-run --user --collect --quiet \
                   --unit=omarchy-hyprland-reload --on-active=20s \
