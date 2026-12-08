@@ -12,7 +12,7 @@ upstream closed unmerged).
 
 ## Hard rules
 
-- **This project is vendored, not rewritten.** The upstream `basecamp/omarchy`
+- **This project is vendored, not rewritten.** The upstream `omacom/omarchy`
   tree is packaged as a Nix derivation, pinned to a release's commit; we do
   not hand-translate bash scripts, QML, or Lua into Nix. Updating to a newer
   Omarchy release means pointing `omarchy-src` at that release's commit,
