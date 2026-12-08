@@ -49,8 +49,9 @@ let
   # The running compositor's hyprctl; standalone Home Manager falls back to nixpkgs.
   hyprlandPkg = osConfig.programs.hyprland.package or pkgs.hyprland;
 
-  # Reload every live Hyprland once the 1-minute load is below the core count
-  # (at most ~3 min of waiting), so the reload fits Hyprland's 1.5 s budget.
+  # Run its arguments (hyprctl reload) against every live Hyprland once the
+  # 1-minute load is below the core count (at most ~3 min of waiting), so the
+  # reload fits Hyprland's 1.5 s budget.
   hyprlandReloadScript = pkgs.writeShellScript "omarchy-hyprland-reload" ''
     PATH=${lib.makeBinPath [ pkgs.coreutils ]}
     cores=$(nproc)
@@ -62,7 +63,7 @@ let
     for sock in "$XDG_RUNTIME_DIR"/hypr/*/.socket.sock; do
       [ -S "$sock" ] || continue
       HYPRLAND_INSTANCE_SIGNATURE="$(basename "$(dirname "$sock")")" \
-        timeout 5 ${lib.getExe' hyprlandPkg "hyprctl"} reload >/dev/null || true
+        timeout 5 "$@" >/dev/null || true
     done
   '';
 
@@ -550,15 +551,22 @@ in
             ]
             ''
               if [ -n "$(${pkgs.findutils}/bin/find "/run/user/$(id -u)/hypr" -maxdepth 2 -name .socket.sock -type s 2>/dev/null)" ]; then
-                # A reload still queued from an earlier switch could fire mid-relink; the latest switch owns it.
-                run --silence env XDG_RUNTIME_DIR="/run/user/$(id -u)" \
-                  ${pkgs.systemd}/bin/systemctl --user stop \
-                  omarchy-hyprland-reload.timer omarchy-hyprland-reload.service 2>/dev/null || true
                 run --silence env XDG_RUNTIME_DIR="/run/user/$(id -u)" \
                   ${pkgs.systemd}/bin/systemd-run --user --collect --quiet \
                   --unit=omarchy-hyprland-reload --on-active=20s \
-                  ${hyprlandReloadScript} || true
+                  --timer-property=AccuracySec=1s \
+                  ${hyprlandReloadScript} ${lib.getExe' hyprlandPkg "hyprctl"} reload || true
               fi
+            '';
+
+        # A reload still queued from an earlier switch must not fire while this
+        # one relinks ~/.config/hypr, so cancel it before linkGeneration.
+        home.activation.omarchyHyprlandReloadCancel =
+          lib.hm.dag.entryBetween [ "linkGeneration" ] [ "writeBoundary" ]
+            ''
+              run --silence env XDG_RUNTIME_DIR="/run/user/$(id -u)" \
+                ${pkgs.systemd}/bin/systemctl --user stop \
+                omarchy-hyprland-reload.timer omarchy-hyprland-reload.service 2>/dev/null || true
             '';
 
         # --- Class 5: default browser (upstream provision-user parity) ---
