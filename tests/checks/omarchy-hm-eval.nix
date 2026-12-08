@@ -132,7 +132,11 @@ let
         "omarchySeedUserConfig"
         "omarchyThemeRender"
       ]
-      && lib.hasInfix "hyprctl reload" flake.home.activation.omarchyHyprlandReload.data;
+      && lib.hasInfix "systemd-run --user" flake.home.activation.omarchyHyprlandReload.data
+      && lib.hasInfix "/bin/hyprctl reload" flake.home.activation.omarchyHyprlandReload.data;
+    "a queued Hyprland reload is cancelled before linkGeneration" =
+      lib.elem "writeBoundary" flake.home.activation.omarchyHyprlandReloadCancel.after
+      && lib.elem "linkGeneration" flake.home.activation.omarchyHyprlandReloadCancel.before;
   };
   failed = lib.attrNames (lib.filterAttrs (_: ok: !ok) cases);
 in
