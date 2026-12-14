@@ -39,13 +39,13 @@
 }:
 
 let
-  version = "4.33.0";
+  version = "5.0.2";
 
   src = fetchFromGitHub {
     owner = "omacom";
     repo = "aether";
     tag = "v${version}";
-    hash = "sha256-L72Zlxjer5b52+QCIoE5GSRadBEeBFFXw4estcHDZaQ=";
+    hash = "sha256-BHcOtRcE/vTvNV+T6ObV/tl9cYdIbq1UhiXVoNaSRHU=";
   };
 
   # fetcherVersion 2 fetches packuments, which npm install needs to resolve
