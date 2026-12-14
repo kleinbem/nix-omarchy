@@ -14,13 +14,13 @@
 
 stdenv.mkDerivation (finalAttrs: {
   pname = "asdcontrol";
-  version = "0.6.0";
+  version = "0.6.1";
 
   src = fetchFromGitHub {
     owner = "omakasui";
     repo = "asdcontrol";
     tag = "v${finalAttrs.version}";
-    hash = "sha256-kxzkZeoUZu3dUp/E95h5e8R/BMLakyIgoSug2j0jOR4=";
+    hash = "sha256-42hy0XK3+pgF6Pc/QwE9UT3NjN7Kv5FUIoyS1bts7r8=";
   };
 
   # <linux/hiddev.h> and <asm/types.h> come from the kernel headers; linuxHeaders
