@@ -4,6 +4,13 @@ All notable changes to omarchy-nix, newest first. Dates are UTC.
 Upstream adaptation details and the bump checklist:
 [`docs/UPSTREAM.md`](docs/UPSTREAM.md).
 
+## 2026-12-15
+
+- **Excluding `owe` now warns at evaluation:** the shell polls
+  `owe render-status` every 50 ms while a background cover is up and never
+  counts a missing binary as a failure, so `omarchy.exclude_packages = [ "owe" ]`
+  floods the journal.
+
 ## 2026-12-06
 
 - **Per-monitor bar/dock `screens` filter & click-to-focus titlebar fix:**
