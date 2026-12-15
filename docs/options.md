@@ -253,7 +253,9 @@ when something else pulls it in as a dependency, and names of transitive
 dependencies do not match anything. An entry that matches no package
 produces an evaluation warning instead of silently doing nothing.
 Excluding `"chromium"` also drops the `chromium.desktop` alias the module
-builds from it; excluding `"owe"` drops its `owed` user unit.
+builds from it; excluding `"owe"` drops its `owed` user unit, and warns:
+the shell still polls `owe` while a background cover is up, so the
+journal fills with "Process failed to start" lines.
 
 ### `omarchy.managedPackagesFile` *(nullOr path, default `null`)*
 

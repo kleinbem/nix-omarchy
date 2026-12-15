@@ -7,7 +7,8 @@
 #   - excluding chromium also drops the chromium.desktop alias built
 #     from it;
 #   - an entry matching nothing warns instead of silently doing
-#     nothing, and the stock demo config carries no warning.
+#     nothing, excluding owe warns about the shell's poll, and the stock
+#     demo config carries no warning.
 {
   self,
   pkgs,
@@ -37,9 +38,11 @@ let
   names = map (p: p.name or "") cfg.environment.systemPackages;
   has = p: builtins.elem p.outPath outs;
   hasName = re: builtins.any (n: builtins.match re n != null) names;
-  unmatched = builtins.filter (
+  excludeWarnings = builtins.filter (
     w: builtins.match ".*omarchy.exclude_packages.*" w != null
   ) cfg.warnings;
+  isOweWarning = w: builtins.match ".*excluding \"owe\".*" w != null;
+  unmatched = builtins.filter (w: !isOweWarning w) excludeWarnings;
 in
 if has dpkgs.libreoffice then
   throw "exclude_packages: \"libreoffice\" did not remove it"
@@ -62,6 +65,8 @@ else if
   || builtins.match ".*\"no-such-package\".*" (builtins.head unmatched) == null
 then
   throw "exclude_packages: expected exactly one warning, for \"no-such-package\"; got ${builtins.toJSON unmatched}"
+else if builtins.length (builtins.filter isOweWarning excludeWarnings) != 1 then
+  throw "exclude_packages: expected one warning for excluding \"owe\"; got ${builtins.toJSON excludeWarnings}"
 else if demo.config.warnings != [ ] then
   throw "demo config has warnings: ${builtins.toJSON demo.config.warnings}"
 else
