@@ -567,7 +567,7 @@
   "1795792977.sh" = "skip"; # echo 'Install OpenRazer on Razer laptops so the keyboard lighting follows the theme'
   "1795797352.sh" = "skip"; # echo 'Remove the .NET 9 runtime Omarchy installed for Pinta'
   "1795799308.sh" = "skip"; # echo 'Unlock encrypted drives with the keyfiles udiskie was configured to use'
-  "1795805414.sh" = "skip"; # echo 'Drop obsolete Dell XPS 13 DX13260 audio workarounds'
+  "1795805414.sh" = "skip"; # echo 'Drop obsolete Dell XPS 13 DX13260 audio workarounds' (no-link: upstream's title)
   "1795809357.sh" = "skip"; # echo 'Enable Panel Self Refresh on the Microsoft Surface Pro 11 OLED'
   "1795818722.sh" = "skip"; # echo 'Switch machines on linux-omarchy from v4l2loopback-dkms to prebuilt linux-omarchy...
   "1795834060.sh" = "skip"; # echo 'Replace Plymouth with the Omarchy boot splash, and SDDM with greetd's login screen'
