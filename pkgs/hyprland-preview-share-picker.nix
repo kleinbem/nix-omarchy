@@ -26,8 +26,10 @@
 
 rustPlatform.buildRustPackage (finalAttrs: {
   pname = "hyprland-preview-share-picker";
-  # Workaround: our nixpkgs input still has 0.2.1. Drop this file for
-  # pkgs.hyprland-preview-share-picker once it has NixOS/nixpkgs#582643.
+  # Vendored: nixos-26.05 has no hyprland-preview-share-picker; master has
+  # 0.3.1 since nixpkgs PR 582643. Drop this file for the nixpkgs package once
+  # the release branch we follow has it.
+  # no-link: waits on the next NixOS release branch, not on an open report.
   version = "0.3.1";
 
   src = fetchFromGitHub {

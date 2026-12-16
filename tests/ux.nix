@@ -109,6 +109,7 @@ in
       services.timesyncd.enable = lib.mkForce true;
 
       # Work around llvmpipe / QtQuick threaded render-loop deadlocks under QEMU.
+      # no-link: test-VM-only setting (software GL in QEMU), not an upstream bug.
       environment.sessionVariables.QSG_RENDER_LOOP = "basic";
 
       environment.systemPackages = [
