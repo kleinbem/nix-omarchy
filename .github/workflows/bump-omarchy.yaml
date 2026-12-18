@@ -150,6 +150,9 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run || false }}
         run: |
           set -o pipefail
+          # No `nix flake check --no-build`: on a fresh store it cannot
+          # realise hermes-agent's source ("path ... is not valid"). PR CI
+          # evaluates the outputs.
           checks=(
             omarchy-build-guards omarchy-bash-syntax omarchy-shebangs
             omarchy-etc-parity omarchy-menu-guards omarchy-migration-adapters
@@ -158,13 +161,14 @@ jobs:
           )
           report=$(mktemp)
           failed=()
-          if ! nix flake check --no-build 2>"$report.eval"; then
-            failed+=(flake-eval)
-            { echo "### flake-eval"; echo '```'; tail -n 30 "$report.eval"; echo '```'; } >> "$report"
-          fi
+          # One retry: the VM tests read large files over the console, which a
+          # busy runner sometimes cuts short.
+          run_check() {
+            nix build -L --no-link ".#checks.x86_64-linux.$1" 2>&1 | tee "$report.$1"
+          }
           for c in "${checks[@]}"; do
             echo "::group::$c"
-            if nix build -L --no-link ".#checks.x86_64-linux.$c" 2>&1 | tee "$report.$c"; then
+            if run_check "$c" || { echo "::warning::$c failed, retrying once"; run_check "$c"; }; then
               echo "::endgroup::"
             else
               echo "::endgroup::"
