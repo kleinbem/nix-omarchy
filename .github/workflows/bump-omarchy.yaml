@@ -1,0 +1,254 @@
+name: Bump Omarchy
+
+# Moves the omarchy-src pin to upstream's latest release. Runs the
+# upstream-sensitive checks and the VM tests (CI on the PR runs only the fast
+# set), then opens a signed PR. Green patch and minor bumps auto-merge; a major
+# waits for review; any red check opens a draft listing what to classify.
+
+on:
+  schedule:
+    - cron: '30 4 * * *' # 04:30 UTC daily, after the upstream canary
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Run the checks against the latest release, open no PR"
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: bump-omarchy
+  cancel-in-progress: false
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Resolve the latest release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run || false }}
+        run: |
+          tag=$(gh api repos/omacom/omarchy/releases/latest --jq .tag_name)
+          sha=$(gh api "repos/omacom/omarchy/commits/$tag" --jq .sha)
+          cur_sha=$(grep -oP 'github:omacom/omarchy/\K[0-9a-f]{40}' flake.nix)
+          cur_ver=$(grep -oP 'Pinned to v\K[0-9][0-9.]*[0-9]' flake.nix)
+          new_ver=${tag#v}
+          echo "pinned v$cur_ver ($cur_sha), latest $tag ($sha)"
+          if [[ $sha == "$cur_sha" && $DRY_RUN != true ]]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Only a newer major waits for review.
+          if [[ ${new_ver%%.*} != "${cur_ver%%.*}" ]]; then kind=major; else kind=minor-or-patch; fi
+          {
+            echo "changed=true"
+            echo "tag=$tag"
+            echo "sha=$sha"
+            echo "cur_ver=$cur_ver"
+            echo "kind=$kind"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Enable KVM for the VM tests
+        if: steps.release.outputs.changed == 'true'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
+            sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - uses: kleinbem/actions/nix-setup@d5aec5d8fbed30867e0b2c1d781992844240ee1e # v1.10.0
+        if: steps.release.outputs.changed == 'true'
+        with:
+          github-token: ${{ github.token }}
+          free-disk-space: "true"
+          configure-auto-gc: "true"
+          extra-conf: |
+            system-features = nixos-test benchmark big-parallel kvm
+          netbird-setup-key: ${{ secrets.NETBIRD_SETUP_KEY_EPHEMERAL }}
+          attic-token: ${{ secrets.ATTIC_PULL_TOKEN }}
+
+      - name: Move the pin
+        if: steps.release.outputs.changed == 'true'
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+          SHA: ${{ steps.release.outputs.sha }}
+          CUR_VER: ${{ steps.release.outputs.cur_ver }}
+        run: |
+          sed -i -E \
+            -e "s#github:omacom/omarchy/[0-9a-f]{40}#github:omacom/omarchy/$SHA#" \
+            -e "s#Pinned to v${CUR_VER//./\\.}\.#Pinned to $TAG.#" \
+            flake.nix
+          grep -q "github:omacom/omarchy/$SHA" flake.nix
+          grep -q "Pinned to $TAG\." flake.nix
+          nix flake lock --update-input omarchy-src
+
+      # CHANGELOG.md gets the entry under today's heading; the README mirrors
+      # only the newest one.
+      - name: Write the changelog entry
+        if: steps.release.outputs.changed == 'true'
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+          SHA: ${{ steps.release.outputs.sha }}
+        run: |
+          python3 - <<'PY'
+          import datetime, os, re
+          tag, sha = os.environ["TAG"], os.environ["SHA"][:8]
+          day = datetime.date.today().isoformat()
+          url = f"https://github.com/omacom/omarchy/releases/tag/{tag}"
+          entry = f"- **Upstream Quattro pinned to [`{tag}`]({url})** (`{sha}`), bumped automatically.\n"
+          with open("CHANGELOG.md") as f:
+              log = f.read()
+          heading = f"## {day}\n\n"
+          i = log.index("\n## ") + 1
+          if log[i:].startswith(heading):
+              i += len(heading)
+              log = log[:i] + entry + log[i:]
+          else:
+              log = log[:i] + heading + entry + "\n" + log[i:]
+          with open("CHANGELOG.md", "w") as f:
+              f.write(log)
+          with open("README.md") as f:
+              readme = f.read()
+          readme, n = re.subn(
+              r"(## Changelog\n\n).*?(\nFull history: )",
+              lambda m: m.group(1) + f"- **{day}** — Upstream Quattro pinned to [`{tag}`]({url}) (`{sha}`), bumped automatically.\n" + m.group(2),
+              readme, count=1, flags=re.S)
+          assert n == 1, "README changelog section not found"
+          with open("README.md", "w") as f:
+              f.write(readme)
+          PY
+
+      # Every check runs even after one fails, so the draft lists them all.
+      - name: Run checks
+        id: checks
+        if: steps.release.outputs.changed == 'true'
+        run: |
+          set -o pipefail
+          checks=(
+            omarchy-build-guards omarchy-bash-syntax omarchy-shebangs
+            omarchy-etc-parity omarchy-menu-guards omarchy-migration-adapters
+            omarchy-migration-parity omarchy-migrations omarchy-runtime
+            omarchy-desktop omarchy-ux omarchy-sddm
+          )
+          report=$(mktemp)
+          failed=()
+          if ! nix flake check --no-build 2>"$report.eval"; then
+            failed+=(flake-eval)
+            { echo "### flake-eval"; echo '```'; tail -n 30 "$report.eval"; echo '```'; } >> "$report"
+          fi
+          for c in "${checks[@]}"; do
+            echo "::group::$c"
+            if nix build -L --no-link ".#checks.x86_64-linux.$c" 2>&1 | tee "$report.$c"; then
+              echo "::endgroup::"
+            else
+              echo "::endgroup::"
+              failed+=("$c")
+              { echo "### $c"; echo '```'; tail -n 30 "$report.$c"; echo '```'; } >> "$report"
+            fi
+          done
+          delim="EOF_$(openssl rand -hex 8)"
+          {
+            echo "failed=${failed[*]}"
+            echo "report<<$delim"
+            cat "$report"
+            echo "$delim"
+          } >> "$GITHUB_OUTPUT"
+          if (( ${#failed[@]} )); then
+            echo "::warning::failed checks: ${failed[*]}"
+          fi
+
+      - name: Mint GitHub App installation token
+        id: app-token
+        if: steps.release.outputs.changed == 'true' && !inputs.dry_run
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      # createCommitOnBranch makes GitHub sign the commit; main requires it.
+      - name: Open PR
+        if: steps.release.outputs.changed == 'true' && !inputs.dry_run
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ steps.release.outputs.tag }}
+          SHA: ${{ steps.release.outputs.sha }}
+          CUR_VER: ${{ steps.release.outputs.cur_ver }}
+          KIND: ${{ steps.release.outputs.kind }}
+          FAILED: ${{ steps.checks.outputs.failed }}
+          REPORT: ${{ steps.checks.outputs.report }}
+        run: |
+          branch=auto-update/omarchy-src
+          tmp_branch="$branch-tmp-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          title="feat: bump Omarchy to $TAG"
+          main_sha=$(git rev-parse HEAD)
+          cleanup() {
+            gh api -X DELETE "repos/$REPO/git/refs/heads/$tmp_branch" >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+
+          gh api "repos/$REPO/git/refs" -f ref="refs/heads/$tmp_branch" -f sha="$main_sha" >/dev/null
+          additions=$(mktemp)
+          for f in flake.nix flake.lock CHANGELOG.md README.md; do
+            base64 -w0 "$f" | jq -Rs --arg p "$f" '{path: $p, contents: .}'
+          done | jq -s . > "$additions"
+          new_sha=$(jq -n \
+            --arg repo "$REPO" --arg branch "$tmp_branch" --arg sha "$main_sha" \
+            --arg headline "$title" --slurpfile additions "$additions" \
+            --arg query 'mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }' \
+            '{query: $query, variables: {input: {
+                branch: {repositoryNameWithOwner: $repo, branchName: $branch},
+                message: {headline: $headline},
+                expectedHeadOid: $sha,
+                fileChanges: {additions: $additions[0]}
+            }}}' | gh api graphql --input - --jq '.data.createCommitOnBranch.commit.oid')
+          [[ -n $new_sha && $new_sha != null ]] || { echo "createCommitOnBranch failed" >&2; exit 1; }
+          if gh api "repos/$REPO/git/ref/heads/$branch" >/dev/null 2>&1; then
+            gh api -X PATCH "repos/$REPO/git/refs/heads/$branch" -f sha="$new_sha" -F force=true >/dev/null
+          else
+            gh api "repos/$REPO/git/refs" -f ref="refs/heads/$branch" -f sha="$new_sha" >/dev/null
+          fi
+
+          if [[ -n $FAILED ]]; then
+            status="These checks failed: \`$FAILED\`. Classify or adapt what they name (see the bump checklist in docs/UPSTREAM.md), push to this branch, and mark the PR ready."
+          elif [[ $KIND == major ]]; then
+            status="All checks passed, including the VM tests. This is a new major release, so it waits for review."
+          else
+            status="All checks passed, including the VM tests, so it auto-merges."
+          fi
+          body=$(printf '%s\n\n%s\n\n%s\n\n---\n%s\n' \
+            "Moves \`omarchy-src\` from v$CUR_VER to [$TAG](https://github.com/omacom/omarchy/releases/tag/$TAG) (\`${SHA:0:8}\`)." \
+            "$status" \
+            "$REPORT" \
+            "🤖 Opened by the bump-omarchy workflow.")
+
+          if [[ $(gh pr list -R "$REPO" --head "$branch" --state open --json number --jq length) != 0 ]]; then
+            gh pr edit "$branch" -R "$REPO" --title "$title" --body "$body"
+          else
+            gh label create automated -R "$REPO" --color 0e8a16 --description "Automated package update" >/dev/null 2>&1 || true
+            gh pr create -R "$REPO" --draft --title "$title" --body "$body" \
+              --head "$branch" --base main --label automated
+          fi
+
+          if [[ -z $FAILED ]]; then
+            gh pr ready "$branch" -R "$REPO"
+            if [[ $KIND != major ]]; then
+              gh pr merge "$branch" -R "$REPO" --squash --delete-branch --auto
+            fi
+          else
+            gh pr merge "$branch" -R "$REPO" --disable-auto >/dev/null 2>&1 || true
+            gh pr ready "$branch" -R "$REPO" --undo >/dev/null 2>&1 || true
+          fi
