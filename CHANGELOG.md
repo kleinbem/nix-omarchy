@@ -6,6 +6,10 @@ Upstream adaptation details and the bump checklist:
 
 ## 2026-12-18
 
+- **Upstream Quattro pinned to `v4.6.1`** (`9cf54d39`): 37 backported fixes.
+  The new NetworkManager dispatcher that resyncs the clock when a routed
+  connection comes up is wired natively (only with `services.timesyncd`); the
+  nine new migrations are Arch hardware or boot-image fixes and are skipped.
 - **Dropped the warning for excluding `owe`:** the shell already stops
   polling a missing `owe` after three failed starts (patched since
   2026-12-07); the flood that prompted the warning came from a shell started

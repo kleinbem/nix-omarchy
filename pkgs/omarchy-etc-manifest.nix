@@ -44,6 +44,7 @@
   "modprobe.d/omarchy-usb-autosuspend.conf" = "native"; # boot.extraModprobeConfig (usbcore autosuspend=-1)
   "NetworkManager/conf.d/omarchy-wifi-powersave.conf" = "native"; # networking.networkmanager.wifi.powersave
   "NetworkManager/conf.d/omarchy-connectivity.conf" = "native"; # networking.networkmanager.settings.connectivity
+  "NetworkManager/dispatcher.d/90-omarchy-resync-time" = "native"; # networking.networkmanager.dispatcherScripts (runs the vendored script; only with timesyncd)
   "nsswitch.conf" = "na"; # nixpkgs generates nsswitch.conf from system.nssModules; services.avahi nssmdns4 covers mdns_minimal
   "pam.d/greetd-greeter" = "covered"; # nixpkgs greetd module generates security.pam.services.greetd-greeter
   "pam.d/omarchy-login" = "covered"; # modules/nixos wires security.pam.services.greetd with login-session.env + gnome-keyring

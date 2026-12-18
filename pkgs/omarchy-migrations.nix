@@ -618,4 +618,14 @@
   "1796346000.sh" = "skip"; # echo 'Disable Limine snapshot sync when Limine is not the active boot loader'
   "1796372353.sh" = "skip"; # echo 'Install intel-lpmd wake-boost sleep hook on laptops with LP-E core confinement'
   "1796379325.sh" = "skip"; # echo 'Install ROCm's GPU tools for AMD GPUs, so btop shows the GPU'
+  # v4.6.1 backports:
+  "1792977340.sh" = "skip"; # echo 'Give the ASUS ProArt P16 (NVIDIA N1x) speakers ASUS's amplifier tuning'
+  "1793143637.sh" = "skip"; # echo 'Leave the ASUS ProArt P16 the ProArt P14's room for docks behind its USB4 ports'
+  "1796274360.sh" = "skip"; # echo 'Include Adreno X2 AQE microcode in the Snapdragon X2 initramfs'
+  "1796347250.sh" = "skip"; # echo 'Enable sleep and USB/PCIe wakeup tuning on the HP OmniBook 5 Laptop 14-he0xxx'
+  "1796559010.sh" = "skip"; # echo 'Take the GPU memory raise back from machines with a discrete AMD GPU'
+  "1796567651.sh" = "skip"; # echo 'Show the disk unlock prompt on the HP OmniBook 3 16-ct0 (Snapdragon C1)'
+  "1796583325.sh" = "skip"; # echo 'Boot the LCD ASUS Vivobook S 14 S3407QA on its own device tree'
+  "1796591343.sh" = "skip"; # echo 'Hold the ASUS Zenbook A16 (UX3607OA) NVMe link at PCIe Gen3 so the disk stops...
+  "1796627673.sh" = "skip"; # echo 'Use a linear 55-80 C T2 Mac fan curve to prevent thermal throttling'
 }
