@@ -33,7 +33,8 @@ hyprland.stdenv.mkDerivation (finalAttrs: {
   };
 
   postPatch = ''
-    # tracking: kleinbem/nix-omarchy#47
+    # upstream: omacom/omarchy-hyprland-titlebars#9 (in v0.4.0+). Drop this with the
+    # bump, which needs Hyprland 0.57 headers.
     # Under follow_mouse = 2 (click-to-focus), Desktop::focusState()->window()
     # stays on the background window when moving onto a front window. Inside the
     # bar itself, RESERVED_EXTENTS already hits m_pWindow; only allow a mismatch
