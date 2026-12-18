@@ -538,7 +538,12 @@
     #   inhibitor's sudo/pkexec hold — paths pointed at the setuid wrappers.
     omarchy-update = {
       class = "nixos-adapted";
-      allow = [ "sudo" ];
+      # systemctl-restart: pauses archlinux-keyring-wkd-sync.timer only while
+      # it is active; that unit does not exist on NixOS, so nothing stops.
+      allow = [
+        "sudo"
+        "systemctl-restart"
+      ];
     };
     omarchy-security-functions = {
       class = "nixos-adapted";
@@ -591,6 +596,12 @@
     };
 
     # --- user-safe: kept verbatim; `allow` lists the audited leftovers ------
+    # Hidden, read-only: lists linux-omarchy's N1x GPU modules from
+    # /usr/lib/modules for Arch's uwsm env; NixOS loads kernel modules itself.
+    omarchy-n1x-gpu-modules = {
+      class = "user-safe";
+      allow = [ "usr-lib" ];
+    };
     # v4.0.3 AI wave. The Hermes DESKTOP pair is unreachable on NixOS
     # (hermes-desktop is not on the pin and no in-repo package exists — those
     # menu entries are dropped); the Hermes AGENT is available separately

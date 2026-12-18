@@ -1907,6 +1907,11 @@ stdenv.mkDerivation (_finalAttrs: {
     EOF
         chmod +x bin/omarchy-migrate
 
+        # No AUR on NixOS (omarchy-update-aur-pkgs is stubbed): skip the step
+        # without calling a pacman that isn't there.
+        substituteInPlace bin/omarchy-update \
+          --replace-fail 'if pacman -Qem >/dev/null; then' 'if false; then'
+
         # Dry-run must only report: skip the post-update hook there (hooks can
         # mutate user state). Migrations handle their own dry-run internally.
         substituteInPlace bin/omarchy-update \

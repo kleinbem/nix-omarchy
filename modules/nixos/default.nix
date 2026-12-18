@@ -1062,6 +1062,24 @@ in
           "time.cloudflare.com"
         ];
 
+        # Upstream etc/NetworkManager/dispatcher.d/90-omarchy-resync-time:
+        # timesyncd only hears about networkd links, so a clock that is wrong
+        # after resume waits for its next poll. Resync when a routed link is up.
+        networking.networkmanager.dispatcherScripts = lib.mkIf config.services.timesyncd.enable [
+          {
+            type = "basic";
+            source = pkgs.writeShellScript "90-omarchy-resync-time" ''
+              export PATH=${
+                lib.makeBinPath [
+                  pkgs.coreutils
+                  config.systemd.package
+                ]
+              }
+              exec ${pkgs.bash}/bin/bash ${cfg.package}/share/omarchy/etc/NetworkManager/dispatcher.d/90-omarchy-resync-time "$@"
+            '';
+          }
+        ];
+
         # Power button ignored by logind (upstream etc/systemd/
         # logind.conf.d/10-ignore-power-button.conf): the desktop shell owns
         # the action (quickshell power menu), a stray press must not power
