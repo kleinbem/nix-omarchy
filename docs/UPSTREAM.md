@@ -303,6 +303,12 @@ mean parity survived.
 
 ## Bump checklist
 
+`.github/workflows/bump-omarchy.yaml` runs daily: it moves the pin to the
+latest release, runs the upstream-sensitive checks and the VM tests, and
+opens a signed PR that auto-merges when green (a new major waits for
+review). When a check fails it opens a draft instead; finish that one with
+the steps below.
+
 Concrete steps for `nix flake lock --update-input omarchy-src`. The
 adaptations already cataloged in `pkgs/omarchy.nix` (its patch comments)
 are the authoritative input.
