@@ -7,8 +7,8 @@
 #   - excluding chromium also drops the chromium.desktop alias built
 #     from it;
 #   - an entry matching nothing warns instead of silently doing
-#     nothing, excluding owe warns about the shell's poll, and the stock
-#     demo config carries no warning.
+#     nothing, excluding owe adds no warning (the shell's poll gives up
+#     on a missing binary), and the stock demo config carries no warning.
 {
   self,
   pkgs,
@@ -41,8 +41,6 @@ let
   excludeWarnings = builtins.filter (
     w: builtins.match ".*omarchy.exclude_packages.*" w != null
   ) cfg.warnings;
-  isOweWarning = w: builtins.match ".*excluding \"owe\".*" w != null;
-  unmatched = builtins.filter (w: !isOweWarning w) excludeWarnings;
 in
 if has dpkgs.libreoffice then
   throw "exclude_packages: \"libreoffice\" did not remove it"
@@ -61,12 +59,10 @@ else if has dpkgs.chromium || hasName "chromium-desktop-alias" then
 else if has dpkgs.fcitx5 || (cfg.systemd.user.services.omarchy-fcitx5.enable or true) then
   throw "exclude_packages: \"fcitx5\" left fcitx5 or left omarchy-fcitx5.service enabled"
 else if
-  builtins.length unmatched != 1
-  || builtins.match ".*\"no-such-package\".*" (builtins.head unmatched) == null
+  builtins.length excludeWarnings != 1
+  || builtins.match ".*\"no-such-package\".*" (builtins.head excludeWarnings) == null
 then
-  throw "exclude_packages: expected exactly one warning, for \"no-such-package\"; got ${builtins.toJSON unmatched}"
-else if builtins.length (builtins.filter isOweWarning excludeWarnings) != 1 then
-  throw "exclude_packages: expected one warning for excluding \"owe\"; got ${builtins.toJSON excludeWarnings}"
+  throw "exclude_packages: expected exactly one warning, for \"no-such-package\"; got ${builtins.toJSON excludeWarnings}"
 else if demo.config.warnings != [ ] then
   throw "demo config has warnings: ${builtins.toJSON demo.config.warnings}"
 else

@@ -4,6 +4,13 @@ All notable changes to omarchy-nix, newest first. Dates are UTC.
 Upstream adaptation details and the bump checklist:
 [`docs/UPSTREAM.md`](docs/UPSTREAM.md).
 
+## 2026-12-18
+
+- **Dropped the warning for excluding `owe`:** the shell already stops
+  polling a missing `owe` after three failed starts (patched since
+  2026-12-07); the flood that prompted the warning came from a shell started
+  before that patch.
+
 ## 2026-12-15
 
 - **Excluding `owe` now warns at evaluation:** the shell polls

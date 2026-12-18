@@ -763,14 +763,6 @@ in
             + "attribute name (e.g. \"libreoffice-fresh\", \"qt6.qtwayland\"); dependencies of "
             + "other packages cannot be excluded."
           ) unmatchedExcludes
-          # The shell runs `owe` unconditionally; a failed spawn never reaches
-          # BackgroundIntro's failure counter, so its 50 ms poll keeps going.
-          # tracking: kleinbem/nix-omarchy#60
-          ++ lib.optional (owePkg == null && lib.any (p: lib.getName p == "owe") cfg.appPackages) (
-            "omarchy.exclude_packages: excluding \"owe\" leaves the shell without the `owe` command it "
-            + "polls while a background cover is up, so the journal fills with \"Process failed to start\" "
-            + "warnings (about 20 a second). Keep owe installed unless you accept that."
-          )
           ++
             lib.optional
               (
