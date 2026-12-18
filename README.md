@@ -83,18 +83,11 @@ for manual desktop exploration.
 
 ## Changelog
 
-- **2026-10-22** — Upstream Quattro advances to `3c7027d` (206 commits),
-  vendoring per-monitor workspaces and the Omapager notification engine.
-  Quickshell is pinned to `0.3.2.r7.g2b4501a` with both load/reload
-  patches retained. NetworkManager connectivity checks and timesyncd
-  fallbacks are native; T3 and agent installs stay in the Nix catalog,
-  which also handles the new 1Password removal entry. Wallpaper copies
-  stay writable, missing Neovim migration sources remain pending for
-  retry, and ZCode's glyph preserves Tailscale's new upstream slot.
-  All 46 checks, including four VM tests, pass. User services receive
-  their IPC tools and helpers, fixing OWE's shell handoff; Taildrop
-  honors the configured Tailscale package. Physical GPU verification
-  is pending. See the full entry for the verification limits.
+- **2026-12-18** — Upstream Quattro pinned to `v4.6.1` (`9cf54d39`, 37
+  backported fixes). The new NetworkManager dispatcher that resyncs the
+  clock when a routed connection comes up is wired natively (only with
+  `services.timesyncd`); the nine new migrations are Arch hardware or
+  boot-image fixes and are skipped.
 
 Full history: [`CHANGELOG.md`](CHANGELOG.md). Upstream adaptation
 details and the bump checklist: [`docs/UPSTREAM.md`](docs/UPSTREAM.md).
