@@ -152,23 +152,25 @@ jobs:
           set -o pipefail
           # No `nix flake check --no-build`: on a fresh store it cannot
           # realise hermes-agent's source ("path ... is not valid"). PR CI
-          # evaluates the outputs.
+          # evaluates the outputs (no-link: cause not narrowed to Nix or hermes).
           checks=(
             omarchy-build-guards omarchy-bash-syntax omarchy-shebangs
             omarchy-etc-parity omarchy-menu-guards omarchy-migration-adapters
             omarchy-migration-parity omarchy-migrations omarchy-runtime
-            omarchy-desktop omarchy-ux omarchy-sddm
           )
+          vm_tests=(omarchy-desktop omarchy-ux omarchy-sddm)
+          checks+=("${vm_tests[@]}")
           report=$(mktemp)
           failed=()
-          # One retry: the VM tests read large files over the console, which a
-          # busy runner sometimes cuts short.
+          # VM tests get one retry: they read large files over the console,
+          # which a busy runner sometimes cuts short (no-link: seen once).
           run_check() {
             nix build -L --no-link ".#checks.x86_64-linux.$1" 2>&1 | tee "$report.$1"
           }
           for c in "${checks[@]}"; do
             echo "::group::$c"
-            if run_check "$c" || { echo "::warning::$c failed, retrying once"; run_check "$c"; }; then
+            if run_check "$c" || { [[ " ${vm_tests[*]} " == *" $c "* ]] &&
+              echo "::warning::$c failed, retrying once" && run_check "$c"; }; then
               echo "::endgroup::"
             else
               echo "::endgroup::"
