@@ -42,7 +42,7 @@ jobs:
           tag=$(gh api repos/omacom/omarchy/releases/latest --jq .tag_name)
           sha=$(gh api "repos/omacom/omarchy/commits/$tag" --jq .sha)
           cur_sha=$(grep -oP 'github:omacom/omarchy/\K[0-9a-f]{40}' flake.nix)
-          cur_ver=$(grep -oP 'Pinned to v\K[0-9][0-9.]*[0-9]' flake.nix)
+          cur_ver=$(grep -oP 'Pinned to v\K\S+(?=\.)' flake.nix)
           new_ver=${tag#v}
           echo "pinned v$cur_ver ($cur_sha), latest $tag ($sha)"
           if [[ $sha == "$cur_sha" && $DRY_RUN != true ]]; then
@@ -83,11 +83,10 @@ jobs:
         env:
           TAG: ${{ steps.release.outputs.tag }}
           SHA: ${{ steps.release.outputs.sha }}
-          CUR_VER: ${{ steps.release.outputs.cur_ver }}
         run: |
           sed -i -E \
             -e "s#github:omacom/omarchy/[0-9a-f]{40}#github:omacom/omarchy/$SHA#" \
-            -e "s#Pinned to v${CUR_VER//./\\.}\.#Pinned to $TAG.#" \
+            -e "s#Pinned to v[^[:space:]]+\.\$#Pinned to $TAG.#" \
             flake.nix
           grep -q "github:omacom/omarchy/$SHA" flake.nix
           grep -q "Pinned to $TAG\." flake.nix
