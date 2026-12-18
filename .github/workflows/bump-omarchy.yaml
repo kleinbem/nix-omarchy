@@ -40,12 +40,25 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run || false }}
         run: |
           tag=$(gh api repos/omacom/omarchy/releases/latest --jq .tag_name)
+          # The tag reaches sed, branch names and the PR; accept only a version.
+          [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.]+)?$ ]] ||
+            { echo "unexpected release tag: $tag" >&2; exit 1; }
           sha=$(gh api "repos/omacom/omarchy/commits/$tag" --jq .sha)
+          [[ $sha =~ ^[0-9a-f]{40}$ ]] || { echo "unexpected commit: $sha" >&2; exit 1; }
           cur_sha=$(grep -oP 'github:omacom/omarchy/\K[0-9a-f]{40}' flake.nix)
           cur_ver=$(grep -oP 'Pinned to v\K\S+(?=\.)' flake.nix)
           new_ver=${tag#v}
           echo "pinned v$cur_ver ($cur_sha), latest $tag ($sha)"
           if [[ $sha == "$cur_sha" && $DRY_RUN != true ]]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # One branch per release, never rewritten once it has a PR: a draft
+          # someone is fixing keeps their commits until it merges or closes.
+          branch="auto-update/omarchy-$tag"
+          if [[ $DRY_RUN != true ]] &&
+            [[ $(gh pr list -R "$GITHUB_REPOSITORY" --head "$branch" --state all --json number --jq length) != 0 ]]; then
+            echo "a PR for $tag already exists"
             echo "changed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -57,6 +70,7 @@ jobs:
             echo "sha=$sha"
             echo "cur_ver=$cur_ver"
             echo "kind=$kind"
+            echo "branch=$branch"
           } >> "$GITHUB_OUTPUT"
 
       - name: Enable KVM for the VM tests
@@ -67,7 +81,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      - uses: kleinbem/actions/nix-setup@d5aec5d8fbed30867e0b2c1d781992844240ee1e # v1.10.0
+      - uses: kleinbem/actions/nix-setup@f5247b1f4cfc750c0379c92b2c60abf1ef8902af # v1.11.0
         if: steps.release.outputs.changed == 'true'
         with:
           github-token: ${{ github.token }}
@@ -132,6 +146,8 @@ jobs:
       - name: Run checks
         id: checks
         if: steps.release.outputs.changed == 'true'
+        env:
+          DRY_RUN: ${{ inputs.dry_run || false }}
         run: |
           set -o pipefail
           checks=(
@@ -165,6 +181,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           if (( ${#failed[@]} )); then
             echo "::warning::failed checks: ${failed[*]}"
+            [[ $DRY_RUN != true ]] || exit 1
           fi
 
       - name: Mint GitHub App installation token
@@ -187,10 +204,11 @@ jobs:
           SHA: ${{ steps.release.outputs.sha }}
           CUR_VER: ${{ steps.release.outputs.cur_ver }}
           KIND: ${{ steps.release.outputs.kind }}
+          BRANCH: ${{ steps.release.outputs.branch }}
           FAILED: ${{ steps.checks.outputs.failed }}
           REPORT: ${{ steps.checks.outputs.report }}
         run: |
-          branch=auto-update/omarchy-src
+          branch=$BRANCH
           tmp_branch="$branch-tmp-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           title="feat: bump Omarchy to $TAG"
           main_sha=$(git rev-parse HEAD)
@@ -215,6 +233,7 @@ jobs:
                 fileChanges: {additions: $additions[0]}
             }}}' | gh api graphql --input - --jq '.data.createCommitOnBranch.commit.oid')
           [[ -n $new_sha && $new_sha != null ]] || { echo "createCommitOnBranch failed" >&2; exit 1; }
+          # A leftover branch without a PR (an interrupted run) holds no one's work.
           if gh api "repos/$REPO/git/ref/heads/$branch" >/dev/null 2>&1; then
             gh api -X PATCH "repos/$REPO/git/refs/heads/$branch" -f sha="$new_sha" -F force=true >/dev/null
           else
@@ -234,20 +253,15 @@ jobs:
             "$REPORT" \
             "🤖 Opened by the bump-omarchy workflow.")
 
-          if [[ $(gh pr list -R "$REPO" --head "$branch" --state open --json number --jq length) != 0 ]]; then
-            gh pr edit "$branch" -R "$REPO" --title "$title" --body "$body"
-          else
-            gh label create automated -R "$REPO" --color 0e8a16 --description "Automated package update" >/dev/null 2>&1 || true
-            gh pr create -R "$REPO" --draft --title "$title" --body "$body" \
-              --head "$branch" --base main --label automated
-          fi
+          gh label create automated -R "$REPO" --color 0e8a16 --description "Automated package update" >/dev/null 2>&1 || true
+          gh pr create -R "$REPO" --draft --title "$title" --body "$body" \
+            --head "$branch" --base main --label automated
 
+          # The merge is bound to the commit the checks ran on.
           if [[ -z $FAILED ]]; then
             gh pr ready "$branch" -R "$REPO"
             if [[ $KIND != major ]]; then
-              gh pr merge "$branch" -R "$REPO" --squash --delete-branch --auto
+              gh pr merge "$branch" -R "$REPO" --squash --delete-branch --auto \
+                --match-head-commit "$new_sha"
             fi
-          else
-            gh pr merge "$branch" -R "$REPO" --disable-auto >/dev/null 2>&1 || true
-            gh pr ready "$branch" -R "$REPO" --undo >/dev/null 2>&1 || true
           fi
