@@ -4,6 +4,10 @@ All notable changes to omarchy-nix, newest first. Dates are UTC.
 Upstream adaptation details and the bump checklist:
 [`docs/UPSTREAM.md`](docs/UPSTREAM.md).
 
+## 2026-12-23
+
+- **Upstream Quattro pinned to [`v4.6.2`](https://github.com/omacom/omarchy/releases/tag/v4.6.2)** (`ce72105d`), bumped automatically.
+
 ## 2026-12-18
 
 - **Upstream Quattro pinned to `v4.6.1`** (`9cf54d39`): 37 backported fixes.

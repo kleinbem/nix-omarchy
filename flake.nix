@@ -10,9 +10,9 @@
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
 
     # Upstream Omarchy is NOT a flake; we vendor the quattro tree as a
-    # derivation (see pkgs/omarchy.nix). Pinned to v4.6.1.
+    # derivation (see pkgs/omarchy.nix). Pinned to v4.6.2.
     omarchy-src = {
-      url = "github:omacom/omarchy/9cf54d3968224fa84cb3e8e8c326b62a0f6f4a6c";
+      url = "github:omacom/omarchy/ce72105dcd52e2708d291c824a55683700d11928";
       flake = false;
     };
 
