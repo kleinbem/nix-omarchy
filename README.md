@@ -83,11 +83,7 @@ for manual desktop exploration.
 
 ## Changelog
 
-- **2026-12-18** — Upstream Quattro pinned to `v4.6.1` (`9cf54d39`, 37
-  backported fixes). The new NetworkManager dispatcher that resyncs the
-  clock when a routed connection comes up is wired natively (only with
-  `services.timesyncd`); the nine new migrations are Arch hardware or
-  boot-image fixes and are skipped.
+- **2026-12-24** — Upstream Quattro pinned to [`v4.6.3`](https://github.com/omacom/omarchy/releases/tag/v4.6.3) (`470ba00c`), bumped automatically.
 
 Full history: [`CHANGELOG.md`](CHANGELOG.md). Upstream adaptation
 details and the bump checklist: [`docs/UPSTREAM.md`](docs/UPSTREAM.md).
