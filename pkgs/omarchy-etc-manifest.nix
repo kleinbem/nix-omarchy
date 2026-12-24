@@ -45,6 +45,8 @@
   "NetworkManager/conf.d/omarchy-wifi-powersave.conf" = "native"; # networking.networkmanager.wifi.powersave
   "NetworkManager/conf.d/omarchy-connectivity.conf" = "native"; # networking.networkmanager.settings.connectivity
   "NetworkManager/dispatcher.d/90-omarchy-resync-time" = "native"; # networking.networkmanager.dispatcherScripts (runs the vendored script; only with timesyncd)
+  "NetworkManager/dispatcher.d/90-omarchy-wifi-powersave" = "na"; # Arch NetworkManager Wi-Fi powersave dispatcher; NixOS manages Wi-Fi powersave declaratively
+  "NetworkManager/dispatcher.d/95-omarchy-captive-dns" = "na"; # Arch NetworkManager captive-portal DNS dispatcher; NixOS manages DNS declaratively
   "nsswitch.conf" = "na"; # nixpkgs generates nsswitch.conf from system.nssModules; services.avahi nssmdns4 covers mdns_minimal
   "pam.d/greetd-greeter" = "covered"; # nixpkgs greetd module generates security.pam.services.greetd-greeter
   "pam.d/omarchy-login" = "covered"; # modules/nixos wires security.pam.services.greetd with login-session.env + gnome-keyring
@@ -66,6 +68,7 @@
   # omarchy-locale-generate is a declarative-note stub — the grant would
   # never fire.
   "sudoers.d/omarchy-locale-generate" = "na";
+  "sudoers.d/omarchy-network-speedtest" = "na"; # Arch passwordless speedtest helper grant
   "sudoers.d/omarchy-theme-browser" = "na"; # passwordless browser-accent policy write — /etc browser policy dirs are module-owned on NixOS (omarchy-theme-set-browser is a no-op stub)
   "sudoers.d/omarchy-theme-splash" = "na"; # ESP boot-splash color credential writer; NixOS uses Plymouth
   "sudoers.d/omarchy-tzupdate" = "native"; # security.sudo.extraRules (only NOPASSWD timedatectl set-timezone with upstream's anchored single-argument regex)
@@ -134,7 +137,11 @@
   "tmpfiles.d/omarchy-thp.conf" = "na"; # Arch THP tmpfiles
   "tmpfiles.d/omarchy-zswap.conf" = "native"; # systemd.tmpfiles.rules: w! zswap enabled=N (boot-only)
   "udev/rules.d/60-omarchy-io-scheduler.rules" = "native"; # services.udev.extraRules (kyber on whole disks nvme*/sd*/mmcblk*/vd*; partitions and zram carry no scheduler)
+  "udev/rules.d/60-omarchy-motorcomm-pm.rules" = "na"; # Arch Motorcomm PHY power-management udev rule
   "udev/rules.d/60-omarchy-nvme-tuning.rules" = "na"; # Arch NVMe udev tuning
+  "udev/rules.d/71-omarchy-accel-uaccess.rules" = "na"; # Arch Intel NPU accel udev rule
+  "udev/rules.d/99-omarchy-wifi-powersave.rules" = "na"; # Arch Wi-Fi powersave udev rule
+  "wireplumber/wireplumber.conf.d/50-cix-sky1-audio.conf" = "na"; # Arch CIX Sky1 SoC WirePlumber audio config
   "xdg/kitty/kitty.conf" = "vendored"; # environment.etc."xdg/kitty/kitty.conf" — v4.0.3 moved kitty's base defaults here; the user seed became a thin include/override file on top
   # 33783b1: Omarchy's own XKB option (Caps Lock + Shift = Compose). The
   # rules file includes the system rules via %S and appends the option;

@@ -489,6 +489,31 @@
       # services.fwupd daemon; the ESP staging copy is removed.
       allow = [ "sudo" ];
     };
+    # v4.6.2/v4.6.3 classifications
+    omarchy-hibernation-encrypted = {
+      class = "user-safe";
+      allow = [ "etc-sysconf" ];
+    };
+    omarchy-hw-mt7925-bluetooth-shutdown = {
+      class = "declarative-note";
+      note = "Hardware power and Bluetooth shutdown quirks are declarative: configure boot.kernelModules and systemd.services in your flake config.";
+    };
+    omarchy-network-captive-dns = {
+      class = "declarative-note";
+      note = "DNS management is declarative on NixOS: configure networking.nameservers or services.resolved in your flake config.";
+    };
+    omarchy-network-speedtest = {
+      class = "declarative-note";
+      note = "The Arch speedtest helper is not packaged on NixOS: install speedtest-cli or librespeed-cli via your flake config.";
+    };
+    omarchy-system-sleep-brcmfmac = {
+      class = "declarative-note";
+      note = "Sleep kernel-module hooks are declarative on NixOS: configure powerManagement.resumeCommands / systemd.services in your flake config.";
+    };
+    omarchy-update-keyring-wkd-sync = {
+      class = "declarative-note";
+      note = "Pacman keyring WKD sync is Arch-specific and not used on NixOS.";
+    };
     # omarchy-install-ai-chatgpt: the pkg-add core already routes into the
     # declarative stub; only the /usr/bin/chatgpt launch path is adapted
     # (binaries live on PATH on NixOS).
@@ -538,11 +563,8 @@
     #   inhibitor's sudo/pkexec hold — paths pointed at the setuid wrappers.
     omarchy-update = {
       class = "nixos-adapted";
-      # systemctl-restart: pauses archlinux-keyring-wkd-sync.timer only while
-      # it is active; that unit does not exist on NixOS, so nothing stops.
       allow = [
         "sudo"
-        "systemctl-restart"
       ];
     };
     omarchy-security-functions = {
@@ -827,6 +849,13 @@
       class = "user-safe";
       allow = [
         "etc-sysconf"
+      ];
+    };
+    "install/user/first-run/audio-tuning.sh" = {
+      class = "user-safe";
+      allow = [
+        "etc-sysconf"
+        "modprobe"
       ];
     };
     # ASUS ROG + ALC285 only: amixer levels and a best-effort

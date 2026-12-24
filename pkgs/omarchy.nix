@@ -1697,15 +1697,16 @@ stdenv.mkDerivation (_finalAttrs: {
         chmod +x bin/omarchy-update-system-pkgs
 
         # Firmware update keeps fwupdmgr (works on NixOS). Drop the pacman
-        # install helper — fwupd is provided by services.fwupd + runtimeDeps —
-        # and the ESP staging copy (NixOS manages the ESP declaratively).
+        # install helpers (fwupd is provided by services.fwupd + runtimeDeps)
+        # and the Arch secure-boot EFI package (NixOS manages fwupd/EFI
+        # declaratively via services.fwupd and Lanzaboote).
         substituteInPlace bin/omarchy-update-firmware \
           --replace-fail \
             $'if omarchy-cmd-missing fwupdmgr; then\n  omarchy-pkg-add fwupd\nfi\n\n' \
             $'if omarchy-cmd-missing fwupdmgr; then\n  echo "NixOS: fwupdmgr not found. Enable services.fwupd.enable (omarchy module default) and rebuild."\n  exit 1\nfi\n\n' \
           --replace-fail \
-            $'if [[ -d /sys/firmware/efi ]] && [[ -f /usr/lib/fwupd/efi/fwupdx64.efi ]]; then\n  sudo install -D /usr/lib/fwupd/efi/fwupdx64.efi /boot/EFI/arch/fwupdx64.efi\nfi\n\n' \
-            $'# omarchy-nix: upstream stages fwupdx64.efi on the ESP here;\n# the ESP is managed declaratively on NixOS (services.fwupd / boot.loader).\n\n'
+            $'if [[ -f $BOOT_STATE ]] && [[ $(awk -F= \'$1 == "secure_boot" { v = $2 } END { print v }\' "$BOOT_STATE") == "enabled" ]]; then\n  omarchy-pkg-add fwupd-efi-omarchy-signed\n  run_as_root fwupdmgr modify-config -y uefi_capsule DisableShimForSecureBoot true\nfi\n\n' \
+            $'# omarchy-nix: upstream installs fwupd-efi-omarchy-signed and disables\n# shim here; NixOS manages fwupd EFI and Secure Boot declaratively.\n\n'
 
         # Migrations: full NixOS-aware rewrite of omarchy-migrate.
         # Upstream's runner is pacman-coupled (db.lck wait) and ran every
@@ -1908,9 +1909,9 @@ stdenv.mkDerivation (_finalAttrs: {
         chmod +x bin/omarchy-migrate
 
         # No AUR on NixOS (omarchy-update-aur-pkgs is stubbed): skip the step
-        # without calling a pacman that isn't there.
+        # without calling into sudo/AUR update handling.
         substituteInPlace bin/omarchy-update \
-          --replace-fail 'if pacman -Qem >/dev/null; then' 'if false; then'
+          --replace-fail 'if omarchy-update-aur-pkgs --pending >/dev/null; then' 'if false; then'
 
         # Dry-run must only report: skip the post-update hook there (hooks can
         # mutate user state). Migrations handle their own dry-run internally.
@@ -1988,7 +1989,7 @@ stdenv.mkDerivation (_finalAttrs: {
           --replace-fail "'omarchy-install-ai-cli omp'" "'omarchy-nix-add install.ai.omp'" \
           --replace-fail "omarchy-launch-floating-terminal-with-presentation omarchy-install-ai-openclaw" "omarchy-launch-floating-terminal-with-presentation 'omarchy-nix-add install.ai.openclaw'" \
           --replace-fail "omarchy-launch-floating-terminal-with-presentation omarchy-install-ai-t3-code" "omarchy-launch-floating-terminal-with-presentation 'omarchy-nix-add install.ai.t3-code'" \
-          --replace-fail 'if omarchy-cmd-present nvidia-smi; then ollama_pkg=ollama-cuda; elif omarchy-cmd-present rocminfo; then ollama_pkg=ollama-rocm; else ollama_pkg=ollama; fi; omarchy-install-app Ollama \"$ollama_pkg\"' "omarchy-launch-floating-terminal-with-presentation 'omarchy-nix-add install.ai.ollama'" \
+          --replace-fail 'if omarchy-cmd-present nvidia-smi; then ollama_pkg=ollama-cuda; elif omarchy-cmd-present rocminfo; then ollama_pkg=ollama-rocm; elif omarchy-hw-aarch64-apple; then ollama_pkg=ollama-vulkan; else ollama_pkg=ollama; fi; omarchy-install-app Ollama \"$ollama_pkg\"' "omarchy-launch-floating-terminal-with-presentation 'omarchy-nix-add install.ai.ollama'" \
           --replace-fail "omarchy-launch-floating-terminal-with-presentation omarchy-install-gaming-steam" "omarchy-launch-floating-terminal-with-presentation 'omarchy-nix-add install.gaming.steam'" \
           --replace-fail "omarchy-launch-floating-terminal-with-presentation omarchy-install-gaming-retroarch" "omarchy-launch-floating-terminal-with-presentation 'omarchy-nix-add install.gaming.retroarch'" \
           --replace-fail "omarchy-install-and-launch Minecraft minecraft-launcher minecraft-launcher" "omarchy-launch-floating-terminal-with-presentation 'omarchy-nix-add install.gaming.minecraft'" \
