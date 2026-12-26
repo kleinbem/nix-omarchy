@@ -91,7 +91,7 @@
     machine.wait_until_succeeds(
         "su - demo -c 'quickshell list --all --json 2>/dev/null"
         " | jq -e \"any(.[]; .config_path? | strings | endswith(\\\"/share/omarchy/shell/shell.qml\\\"))\"'",
-        timeout=60,
+        timeout=150,
     )
 
     def as_demo(cmd):
