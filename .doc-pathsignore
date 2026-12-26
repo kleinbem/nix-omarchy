@@ -1,0 +1,2 @@
+# Lives only on the private dev remote; intentionally omitted from public snapshots.
+scripts/publish-public
