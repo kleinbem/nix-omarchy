@@ -53,6 +53,16 @@ let
     programs.bash.enable = true;
     # A whole directory owned by HM, without the file omarchy seeds into it.
     xdg.configFile.foot.source = pkgs.writeTextDir "custom.ini" "# hm-owned foot dir\n";
+    xdg.configFile."omarchy/plugins".source = pkgs.writeTextDir "README" "# hm-owned plugins dir\n";
+  };
+
+  managedRecursive = mkHome {
+    # Recursive directory: HM creates a real directory and links only leaves,
+    # so unlinked siblings like superwhisper-panel remain eligible for seeding.
+    xdg.configFile."omarchy/plugins" = {
+      source = pkgs.writeTextDir "README" "# hm-owned recursive plugins dir\n";
+      recursive = true;
+    };
   };
 
   monitors = [ "DP-1, 2560x1440@120, 0x0, 1" ];
@@ -126,11 +136,17 @@ pkgs.runCommand "omarchy-hm-activation-check" { } ''
   activate ${managed} || fail "managed: first activation failed"
   activate ${managed} \
     || fail "managed: second activation failed (a seed replaced an HM-managed file)"
-  for f in .config/git/config .config/starship.toml .bashrc .config/foot; do
+  for f in .config/git/config .config/starship.toml .bashrc .config/foot .config/omarchy/plugins; do
     hm_link "$HOME/$f" || fail "managed: ~/$f is not Home Manager's link"
   done
   grep -q "HM Test" "$HOME/.config/git/config" || fail "managed: git config lost HM's content"
   [ ! -e "$HOME/.config/foot/foot.ini" ] || fail "managed: foot.ini seeded into HM's foot dir"
+  if grep -q "superwhisper-panel" ${managed}/activate; then
+    fail "managed: activation script still seeds superwhisper-panel under HM-managed .config/omarchy/plugins"
+  fi
+  if ! grep -q "superwhisper-panel" ${managedRecursive}/activate; then
+    fail "managedRecursive: activation script skipped superwhisper-panel under recursive .config/omarchy/plugins"
+  fi
   regular "$HOME/.config/hypr/hyprland.lua" || fail "managed: unrelated seeds missing"
 
   # --- plain: first activation -------------------------------------------
