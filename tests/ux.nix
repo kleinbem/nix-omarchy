@@ -203,8 +203,9 @@ in
     # quickshell registered its instance (shell.qml loaded against the pinned
     # quickshell); same signal tests/desktop.nix relies on.
     machine.wait_until_succeeds(
-        "su - demo -c 'quickshell list 2>/dev/null | grep -q .'",
-        timeout=60,
+        "su - demo -c 'quickshell list --all --json 2>/dev/null"
+        " | jq -e \"any(.[]; .config_path? | strings | endswith(\\\"/share/omarchy/shell/shell.qml\\\"))\"'",
+        timeout=150,
     )
 
     def as_demo(cmd):
@@ -217,7 +218,7 @@ in
         prefix = (
             "export XDG_RUNTIME_DIR=/run/user/1000; "
             "export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus; "
-            "export HYPRLAND_INSTANCE_SIGNATURE=$(ls /run/user/1000/hypr | head -1); "
+            "export HYPRLAND_INSTANCE_SIGNATURE=$(for d in $(ls -t /run/user/1000/hypr); do [ -S \"/run/user/1000/hypr/$d/.socket.sock\" ] && { echo \"$d\"; break; }; done); "
         )
         return "su - demo -c '" + prefix + cmd + "'"
 
@@ -334,10 +335,15 @@ in
     # empty on a fresh home, and exited nonzero ("xdg-mime: application
     # argument missing" was the restore call). Waiting for the done marker
     # (also asserted in section (7)) removes the race at the source.
-    machine.wait_until_succeeds(
-        "test -f /home/demo/.local/state/omarchy/done/first-run-user",
-        timeout=180,
-    )
+    try:
+        machine.wait_until_succeeds(
+            "test -f /home/demo/.local/state/omarchy/done/first-run-user",
+            timeout=180,
+        )
+    except Exception:
+        first_run_log = machine.execute("cat /home/demo/.local/state/omarchy/first-run.log 2>&1")[1]
+        print("=== first-run.log ===\n" + first_run_log)
+        raise
 
     def browser_is_initial(_last=False):
         val = machine.succeed(as_demo("env -u BROWSER xdg-settings get default-web-browser")).strip()
@@ -921,10 +927,15 @@ in
     # xcompose.sh) then logs each step and marks done/first-run-user on success.
     # The marker was already awaited in section (3) (the browser assertion
     # serializes behind it); the wait here is kept so the section stands alone.
-    machine.wait_until_succeeds(
-        "test -f /home/demo/.local/state/omarchy/done/first-run-user",
-        timeout=180,
-    )
+    try:
+        machine.wait_until_succeeds(
+            "test -f /home/demo/.local/state/omarchy/done/first-run-user",
+            timeout=180,
+        )
+    except Exception:
+        first_run_log = machine.execute("cat /home/demo/.local/state/omarchy/first-run.log 2>&1")[1]
+        print("=== first-run.log ===\n" + first_run_log)
+        raise
     machine.succeed("test -f /home/demo/.local/state/omarchy/first-run.log")
     machine.succeed("grep -q 'Completed: set GNOME theme' /home/demo/.local/state/omarchy/first-run.log")
     machine.succeed("grep -q 'Completed: show welcome notification' /home/demo/.local/state/omarchy/first-run.log")
@@ -2076,7 +2087,10 @@ in
                 as_demo(desktop_ocr + ' | grep -qi "Search apps"'), timeout=45
             )
             machine.screenshot("reload-grid-" + stage)
-            machine.succeed(as_demo("omarchy-menu summon apps"))
+            # v4.6.3: shell.summon("omarchy.menu") closes the apps grid before
+            # dispatching the route, so a second `omarchy-menu summon apps`
+            # closes and immediately re-opens it. Close via `shell hideAll`.
+            machine.succeed(as_demo("omarchy-shell shell hideAll"))
             machine.wait_until_succeeds(layer_probe("omarchy-dock-apps", False), timeout=30)
             machine.succeed(as_demo("omarchy-shell notifications dismissAll"))
             machine.succeed(as_demo('omarchy-notification-send -u critical "Reload notification" "Shell reload rendering"'))

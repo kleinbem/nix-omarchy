@@ -98,7 +98,7 @@
         prefix = (
             "export XDG_RUNTIME_DIR=/run/user/1000; "
             "export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus; "
-            "export HYPRLAND_INSTANCE_SIGNATURE=$(ls /run/user/1000/hypr | head -1); "
+            "export HYPRLAND_INSTANCE_SIGNATURE=$(for d in $(ls -t /run/user/1000/hypr); do [ -S \"/run/user/1000/hypr/$d/.socket.sock\" ] && { echo \"$d\"; break; }; done); "
         )
         return "su - demo -c '" + prefix + cmd + "'"
 

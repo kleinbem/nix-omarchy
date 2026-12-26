@@ -2,9 +2,10 @@ Commons/InputDevices.qml: Process watcher: command: ["setpriv", "--pdeathsig", "
 Commons/InputMethodState.qml: Process ownerWatch: command: [ "setpriv", "--pdeathsig", "TERM", "dbus-monitor", "--session", "type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',member='NameOwnerChanged',arg0='org.fcitx.Fcitx5'" ]
 Commons/InputMethodState.qml: Process resolveProfile: command: [ "bash", "-c", 'pid=$(busctl --user --timeout=1s call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus GetConnectionUnixProcessID s org.fcitx.Fcitx5 2>/dev/null | awk "{print \\$2}")\n' + 'home=$HOME\n' + 'fcitx_home=${FCITX_CONFIG_HOME:-}\n' + 'xdg_home=${XDG_CONFIG_HOME:-}\n' + 'if [[ $pid =~ ^[0-9]+$ && -r /proc/$pid/environ ]]; then\n' + ' fcitx_home=""\n' + ' xdg_home=""\n' + ' while IFS= read -r -d "" entry; do\n' + ' case $entry in\n' + ' HOME=*) home=${entry#HOME=} ;;\n' + ' FCITX_CONFIG_HOME=*) fcitx_home=${entry#FCITX_CONFIG_HOME=} ;;\n' + ' XDG_CONFIG_HOME=*) xdg_home=${entry#XDG_CONFIG_HOME=} ;;\n' + ' esac\n' + ' done <"/proc/$pid/environ"\n' + 'fi\n' + 'if [[ -n $fcitx_home ]]; then\n' + ' [[ $fcitx_home == /* ]] || fcitx_home="$home/$fcitx_home"\n' + ' profile="$fcitx_home/profile"\n' + 'else\n' + ' if [[ -n $xdg_home ]]; then\n' + ' [[ $xdg_home == /* ]] || xdg_home="$home/$xdg_home"\n' + ' else\n' + ' xdg_home="$home/.config"\n' + ' fi\n' + ' profile="$xdg_home/fcitx5/profile"\n' + 'fi\n' + 'readlink -f "$profile" 2>/dev/null || printf "%s\\n" "$profile"\n' ]
 Commons/InputMethodState.qml: Process watcher: command: [Quickshell.env("OMARCHY_PATH") + "/bin/omarchy-input-method-indicator", Quickshell.env("OMARCHY_PATH") + "/default/input-methods/indicator.py"]
+Commons/PulseAudio.qml: Process events: command: ["setpriv", "--pdeathsig", "TERM", "pactl", "subscribe"]
+Commons/PulseAudio.qml: Process snapshot: command: ["pactl", "--format=json", "list", "sinks"]
 Commons/Style.qml: Process fcMatchProc: command: ["fc-match", "-f", "%{family[0]}", "monospace"]
 Commons/Style.qml: Process hyprctlProc: command: ["hyprctl", "-j", "--batch", "getoption decoration:rounding ; getoption general:gaps_out ; getoption animations:enabled"]
-Commons/UntypedInput.qml: Process events: command: ["setpriv", "--pdeathsig", "TERM", "pactl", "subscribe"]
 Commons/UntypedInput.qml: Process reader: command: -
 Commons/UntypedInput.qml: Process writer: command: -
 Commons/Util.qml: Quickshell.execDetached(["env", "-u", "MALLOC_CONF", "bash", "-lc", 'exec "$@"', "bash"].concat(argv))
@@ -35,7 +36,6 @@ plugins/bar/indicators/Reminder.qml: Quickshell.execDetached(["omarchy-reminder"
 plugins/bar/indicators/ScreenRecording.qml: Process statusProc: command: -
 plugins/bar/widgets/KeyboardLayout.qml: Process briefsProc: command: ["xkbcli", "list", "--load-exotic"]
 plugins/bar/widgets/KeyboardLayout.qml: Process queryProc: command: ["hyprctl", "-j", "devices"]
-plugins/bar/widgets/SystemUpdate.qml: Process updateProc: command: ["omarchy-update-available"]
 plugins/bar/widgets/Workspaces.qml: Process modeProc: command: -
 plugins/clipboard/Clipboard.qml: Process currentProc: command: [root.captureScript]
 plugins/clipboard/Clipboard.qml: Process imageWatchProc: command: ["setpriv", "--pdeathsig", "TERM", "wl-paste", "--type", "image/png", "--watch", root.captureScript, "image/png"]
@@ -185,6 +185,7 @@ plugins/services/nightlight/Service.qml: Process applyProcess: command: -
 plugins/services/nightlight/Service.qml: Process statusProbe: command: ["hyprctl", "hyprsunset", "temperature"]
 plugins/services/remote-session/Service.qml: Process statusProbe: command: ["bash", Quickshell.env("OMARCHY_PATH") + "/shell/plugins/services/remote-session/probe.sh"]
 plugins/services/remote-session/Service.qml: Quickshell.execDetached(["hyprctl", "eval", lua])
+plugins/services/system-update/Service.qml: Process updateProc: command: ["omarchy-update-available"]
 services/AppLibrary.qml: Process -: command: -
 services/AppLibrary.qml: Process desktopEntryScan: command: ["bash", "-c", root.desktopEntryScanCommand()]
 services/AppLibrary.qml: Process iconIndexScan: command: ["bash", "-c", root.iconIndexScanCommand()]
