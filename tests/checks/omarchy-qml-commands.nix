@@ -49,6 +49,46 @@ let
             line = text.count("\n", 0, m.start()) + 1
             print(f"{m.group(2)}\t{p.relative_to(root)}:{line}")
   '';
+  testQmlExecSites = pkgs.writeText "test-qml-exec-sites.py" ''
+    import importlib.util, pathlib, sys, tempfile
+
+    spec = importlib.util.spec_from_file_location("qml_exec_sites", sys.argv[1])
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    with tempfile.TemporaryDirectory() as td:
+        root = pathlib.Path(td)
+        (root / "Literal.qml").write_text(
+            'Item {\n'
+            '  function a() { Util.execDetached(`printf ok new-helper`) }\n'
+            '  function b() { Util.execDetached(`printf ok\nnew-helper`) }\n'
+            '}\n',
+            encoding="utf-8",
+        )
+        (root / "Comment.qml").write_text(
+            'Item {\n'
+            '  Process { id: worker; /* launch */ command: ["true"] }\n'
+            '  Process { id: other; /* launch */ command: ["false"] }\n'
+            '}\n',
+            encoding="utf-8",
+        )
+        (root / "Multi.qml").write_text(
+            'Item {\n'
+            '  function f() { Util.execDetached("first"); Util.execDetached("second") }\n'
+            '}\n',
+            encoding="utf-8",
+        )
+        got = mod.sites(td)
+
+    assert got == [
+        'Comment.qml: Process other: command: ["false"]',
+        'Comment.qml: Process worker: command: ["true"]',
+        'Literal.qml: Util.execDetached(`printf ok new-helper`)',
+        'Literal.qml: Util.execDetached(`printf ok\\u000anew-helper`)',
+        'Multi.qml: Util.execDetached("first")',
+        'Multi.qml: Util.execDetached("second")',
+    ], got
+  '';
 in
 pkgs.runCommand "omarchy-qml-commands-check" { nativeBuildInputs = [ pkgs.python3 ]; } ''
   set -euo pipefail
@@ -83,6 +123,7 @@ pkgs.runCommand "omarchy-qml-commands-check" { nativeBuildInputs = [ pkgs.python
     fi
   done < ${allowlistFile}
   [ "$bad" = 0 ] || exit 1
+  python3 ${testQmlExecSites} ${../qml-exec-sites.py}
   echo "$n shell commands resolve"
   touch $out
 ''

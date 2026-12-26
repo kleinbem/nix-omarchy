@@ -65,7 +65,10 @@ let
       fi
     done
   '') required;
+  recoverAfter = services.omarchy-recover-internal-monitor.after or [ ];
 in
+assert lib.assertMsg (builtins.elem "wayland-wm-env@hyprland.desktop.service" recoverAfter)
+  "omarchy-recover-internal-monitor must be ordered after wayland-wm-env@hyprland.desktop.service";
 pkgs.runCommand "omarchy-sleep-lock-path" { } ''
   builderPath=$PATH
   missing=0

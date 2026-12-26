@@ -30,6 +30,54 @@ OPEN = "([{"
 CLOSE = ")]}"
 
 
+def skip_string(text, i):
+    """Return the index just past the string or template literal at text[i]."""
+    quote = text[i]
+    n = len(text)
+    i += 1
+    if quote != "`":
+        while i < n:
+            c = text[i]
+            if c == "\\":
+                i += 2
+                continue
+            if c == quote:
+                return i + 1
+            i += 1
+        return n
+    while i < n:
+        c = text[i]
+        if c == "\\":
+            i += 2
+            continue
+        if c == "`":
+            return i + 1
+        if text.startswith("${", i):
+            i += 2
+            depth = 1
+            while i < n and depth > 0:
+                sc = text[i]
+                if sc in "\"'`":
+                    i = skip_string(text, i)
+                    continue
+                if text.startswith("//", i):
+                    nl = text.find("\n", i + 2)
+                    i = n if nl < 0 else nl + 1
+                    continue
+                if text.startswith("/*", i):
+                    end = text.find("*/", i + 2)
+                    i = n if end < 0 else end + 2
+                    continue
+                if sc == "{":
+                    depth += 1
+                elif sc == "}":
+                    depth -= 1
+                i += 1
+            continue
+        i += 1
+    return n
+
+
 def scan(text, start):
     """Yield (index, char) of code outside strings and comments."""
     i = start
@@ -37,10 +85,7 @@ def scan(text, start):
     while i < n:
         c = text[i]
         if c in "\"'`":
-            i += 1
-            while i < n and text[i] != c:
-                i += 2 if text[i] == "\\" else 1
-            i += 1
+            i = skip_string(text, i)
             continue
         if text.startswith("//", i):
             while i < n and text[i] != "\n":
@@ -52,6 +97,33 @@ def scan(text, start):
             continue
         yield i, c
         i += 1
+
+
+def strip_comments(text):
+    """Remove comments outside string/template literals while keeping token boundaries."""
+    out = []
+    i = 0
+    n = len(text)
+    while i < n:
+        c = text[i]
+        if c in "\"'`":
+            end = skip_string(text, i)
+            out.append(text[i:end])
+            i = end
+            continue
+        if text.startswith("//", i):
+            end = text.find("\n", i + 2)
+            i = n if end < 0 else end
+            out.append(" ")
+            continue
+        if text.startswith("/*", i):
+            end = text.find("*/", i + 2)
+            i = n if end < 0 else end + 2
+            out.append(" ")
+            continue
+        out.append(c)
+        i += 1
+    return "".join(out)
 
 
 def balanced_end(text, start):
@@ -68,14 +140,41 @@ def balanced_end(text, start):
 
 
 def collapse(s):
-    return " ".join(s.split())
+    """Collapse whitespace outside string/template literals; preserve literal contents."""
+    s = strip_comments(s)
+    out = []
+    i = 0
+    n = len(s)
+    pending_space = False
+    while i < n:
+        c = s[i]
+        if c in "\"'`":
+            end = skip_string(s, i)
+            if pending_space and out:
+                out.append(" ")
+            pending_space = False
+            # Keep single-line output lossless when template literals contain newlines.
+            out.append(s[i:end].replace("\r", "\\u000d").replace("\n", "\\u000a"))
+            i = end
+            continue
+        if c.isspace():
+            pending_space = True
+            i += 1
+            continue
+        if pending_space and out:
+            out.append(" ")
+        pending_space = False
+        out.append(c)
+        i += 1
+    return "".join(out)
 
 
-def exec_site(text, pos):
-    paren = text.find("(", pos)
+def exec_site(text, pos, match_len=0):
+    call_start = pos + match_len
+    paren = text.find("(", call_start)
     line_end = text.find("\n", pos)
     line_end = len(text) if line_end < 0 else line_end
-    if paren < 0 or paren > line_end:
+    if paren < 0 or paren > line_end or text[call_start:paren].strip():
         return collapse(text[pos:line_end])
     return collapse(text[pos : balanced_end(text, paren)])
 
@@ -101,7 +200,8 @@ def process_site(text, pos):
     statements.append(text[current : end - 1])
     props = {}
     for statement in statements:
-        m = re.match(r"\s*(id|command)\s*:\s*(.*)", statement, re.DOTALL)
+        cleaned = strip_comments(statement)
+        m = re.match(r"\s*(id|command)\s*:\s*(.*)", cleaned, re.DOTALL)
         if m and m.group(1) not in props:
             props[m.group(1)] = collapse(m.group(2))
     return "Process %s: command: %s" % (props.get("id", "-"), props.get("command", "-"))
@@ -120,13 +220,12 @@ def sites(shell_dir):
                 text = f.read()
             offset = 0
             for line in text.splitlines(keepends=True):
-                m = SITE.search(line)
-                if m:
+                for m in SITE.finditer(line):
                     pos = offset + m.start()
                     if m.group(0) == "Process {":
                         site = process_site(text, pos)
                     else:
-                        site = exec_site(text, pos)
+                        site = exec_site(text, pos, len(m.group(0)))
                     out.append("%s: %s" % (rel, site))
                 offset += len(line)
     return sorted(out)

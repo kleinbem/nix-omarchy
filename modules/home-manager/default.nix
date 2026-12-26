@@ -320,13 +320,15 @@ in
           # destroys the lazily loaded panels at the 33783b1 rev — the
           # dictation first-run step in pkgs/omarchy.nix fills this in only
           # when still absent (superwhisper installed after the first login).
-          if [ -d /run/current-system/sw/share/superwhisper/app/assets/omarchy-plugin/superwhisper-panel ] \
-            && [ ! -e "$HOME/.config/omarchy/plugins/superwhisper-panel" ] \
-            && [ ! -L "$HOME/.config/omarchy/plugins/superwhisper-panel" ]; then
-            run mkdir -p "$HOME/.config/omarchy/plugins"
-            run ln -s /run/current-system/sw/share/superwhisper/app/assets/omarchy-plugin/superwhisper-panel \
-              "$HOME/.config/omarchy/plugins/superwhisper-panel"
-          fi
+          ${lib.optionalString (!hmManages ".config/omarchy/plugins/superwhisper-panel") ''
+            if [ -d /run/current-system/sw/share/superwhisper/app/assets/omarchy-plugin/superwhisper-panel ] \
+              && [ ! -e "$HOME/.config/omarchy/plugins/superwhisper-panel" ] \
+              && [ ! -L "$HOME/.config/omarchy/plugins/superwhisper-panel" ]; then
+              run mkdir -p "$HOME/.config/omarchy/plugins"
+              run ln -s /run/current-system/sw/share/superwhisper/app/assets/omarchy-plugin/superwhisper-panel \
+                "$HOME/.config/omarchy/plugins/superwhisper-panel"
+            fi
+          ''}
 
           # --- terminals : the four terminals Quattro ships configs for.
           ${seedStub effPkg "ghostty/config"}

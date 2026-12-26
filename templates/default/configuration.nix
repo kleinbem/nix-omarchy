@@ -23,11 +23,15 @@ _:
       "wheel"
       "video"
       "input"
+      "ydotool"
     ];
   };
 
   # Seed per-user Omarchy configuration
-  home-manager.users.user.omarchy.enable = true;
+  home-manager.users.user = {
+    omarchy.enable = true;
+    home.stateVersion = "26.05";
+  };
 
   system.stateVersion = "26.05";
 }

@@ -248,8 +248,10 @@ in
     # A store-path value would freeze the tree at login.
     assert "OMARCHY_PATH=/run/current-system/sw/share/omarchy" in env.splitlines(), \
         "OMARCHY_PATH must be the stable system-profile path in the session env"
-    assert "BROWSER=omarchy-launch-browser" not in env.splitlines(), \
-        "BROWSER=omarchy-launch-browser must not be session-wide (v4.0.0)"
+    assert not any(l.startswith("BROWSER=") for l in env.splitlines()), \
+        "BROWSER must not be session-wide (v4.0.0): %r" % [
+            l for l in env.splitlines() if l.startswith("BROWSER=")
+        ]
     assert "TERMINAL=xdg-terminal-exec" in env.splitlines(), \
         "TERMINAL=xdg-terminal-exec missing from session env"
     # Issue #60: without NAUTILUS_4_EXTENSION_DIR Nautilus never loads
@@ -294,13 +296,21 @@ in
     # dialogs (org.gtk.Settings.FileChooser missing). The module merges
     # desktop-schemas + gtk3 into one compiled dir; run the check with the
     # session's own variable so a drift between env and content fails here.
+    schema_dirs = [
+        l.split("=", 1)[1] for l in env.splitlines() if l.startswith("GSETTINGS_SCHEMA_DIR=")
+    ]
+    assert len(schema_dirs) == 1 and schema_dirs[0], \
+        "GSETTINGS_SCHEMA_DIR missing from session env: %r" % schema_dirs
+    schema_dir = schema_dirs[0]
+    assert "'" not in schema_dir and '"' not in schema_dir, \
+        "unexpected quote in GSETTINGS_SCHEMA_DIR: %r" % schema_dir
     gtk_keys = machine.succeed(as_demo(
-        "gsettings list-keys org.gtk.Settings.FileChooser"
+        "GSETTINGS_SCHEMA_DIR=\"" + schema_dir + "\" gsettings list-keys org.gtk.Settings.FileChooser"
     )).split()
     assert "last-folder-uri" in gtk_keys, \
         "org.gtk.Settings.FileChooser keys missing under session GSETTINGS_SCHEMA_DIR (issue #62): %r" % gtk_keys
     color_scheme = machine.succeed(as_demo(
-        "gsettings get org.gnome.desktop.interface color-scheme"
+        "GSETTINGS_SCHEMA_DIR=\"" + schema_dir + "\" gsettings get org.gnome.desktop.interface color-scheme"
     )).strip()
     assert color_scheme in ("'default'", "'prefer-dark'", "'prefer-light'"), \
         "org.gnome.desktop.interface broken under session GSETTINGS_SCHEMA_DIR: %r" % color_scheme
@@ -529,10 +539,22 @@ in
     # --- (4d) omarchy-pkg-present truth table (B9 reactivated) --------------
     machine.succeed("omarchy-pkg-present firefox")        # packages entry in JSON fixture
     machine.succeed("omarchy-pkg-present steam")          # features entry in JSON fixture
+    machine.succeed("omarchy-pkg-present xpadneo-dkms")   # features entry in /etc/nixos JSON with no binary
     machine.succeed("omarchy-pkg-present foot")           # binary probe (runtimeDeps)
     machine.succeed("omarchy-pkg-present voxtype-bin")    # alias -> binary probe
     machine.fail("omarchy-pkg-present brave-bin")         # neither -> exit 1
     machine.fail("omarchy-pkg-present microsoft-edge-stable-bin")
+    machine.fail("omarchy-pkg-present tailscale")
+    # Prove JSON membership independent of binary fallback (neither brave nor
+    # tailscale has an executable on PATH in this VM).
+    machine.fail("command -v brave")
+    machine.fail("command -v tailscale")
+    machine.succeed("mkdir -p /tmp/pkg-present-json && touch /tmp/pkg-present-json/flake.nix")
+    machine.succeed(
+        "jq -n '{packages:[\"brave\"],features:[\"tailscale\"]}' > /tmp/pkg-present-json/omarchy-packages.json"
+    )
+    machine.succeed("OMARCHY_NIX_FLAKE=/tmp/pkg-present-json omarchy-pkg-present brave-bin")
+    machine.succeed("OMARCHY_NIX_FLAKE=/tmp/pkg-present-json omarchy-pkg-present tailscale")
 
     # --- (4e) omarchy-nix-add / omarchy-nix-remove (DRY-RUN, no rebuild) ----
     # Declaration limit: OMARCHY_NIX_UPDATE_DRY_RUN=1 exercises JSON mutation
@@ -551,11 +573,13 @@ in
     # feature entry lands in features, not packages
     machine.succeed(env + "omarchy-nix-add install.gaming.steam")
     out = machine.succeed("cat /tmp/consumer-flake/omarchy-packages.json")
-    assert '"steam"' in out, out
+    manifest_data = json.loads(out)
+    assert "steam" in manifest_data.get("features", []) and "steam" not in manifest_data.get("packages", []), manifest_data
     # unknown raw attribute: exit 1, JSON untouched
+    before_unknown = out
     machine.fail(env + "omarchy-nix-add definitely-not-a-real-attr-xyz")
     out = machine.succeed("cat /tmp/consumer-flake/omarchy-packages.json")
-    assert "definitely-not" not in out, out
+    assert out == before_unknown and "definitely-not" not in out, (before_unknown, out)
     # remove by entry id (feature) and by raw attr
     machine.succeed(env + "omarchy-nix-remove install.gaming.steam")
     machine.succeed(env + "omarchy-nix-remove firefox")
@@ -568,6 +592,9 @@ in
     out = machine.succeed("git -C /tmp/consumer-flake ls-files")
     assert "omarchy-packages.json" in out, out
     # early-exit (already installed) retries the registration without failing
+    machine.succeed("git -C /tmp/consumer-flake rm --cached -q omarchy-packages.json")
+    out = machine.succeed("git -C /tmp/consumer-flake ls-files")
+    assert "omarchy-packages.json" not in out, out
     machine.succeed(env + "omarchy-nix-add install.browser.firefox")
     out = machine.succeed("git -C /tmp/consumer-flake ls-files")
     assert "omarchy-packages.json" in out, out
@@ -1191,8 +1218,7 @@ in
             "printf \"%s\\n\" " + video + " >" + recorder_runtime + "/omarchy-screenrecord-filename"
         ))
         machine.succeed(recorder_command("--stop-recording"))
-        machine.wait_for_file(recorder_runtime + "/b18-gpu.signal", timeout=10)
-        machine.succeed("grep -qx INT " + recorder_runtime + "/b18-gpu.signal")
+        machine.wait_until_succeeds("grep -qx INT " + recorder_runtime + "/b18-gpu.signal", timeout=10)
         machine.succeed("systemctl is-active --quiet b18-wf")
         machine.succeed("systemctl is-active --quiet b18-decoy")
         machine.succeed("test ! -e " + recorder_runtime + "/omarchy-screenrecord-pid")
@@ -1218,8 +1244,7 @@ in
             "printf \"%s\\n\" " + video + " >" + recorder_runtime + "/omarchy-screenrecord-filename"
         ))
         machine.succeed(recorder_command("--stop-recording"))
-        machine.wait_for_file(recorder_runtime + "/b18-wf.signal", timeout=10)
-        machine.succeed("grep -qx INT " + recorder_runtime + "/b18-wf.signal")
+        machine.wait_until_succeeds("grep -qx INT " + recorder_runtime + "/b18-wf.signal", timeout=10)
         machine.succeed("systemctl is-active --quiet b18-decoy")
         machine.fail(recorder_command("--status"))
         machine.succeed("systemctl stop b18-decoy")
@@ -1329,66 +1354,257 @@ in
             )
         )
 
-        # Shell keywords/builtins/system binaries that are always present and
-        # are not the *coverage point* of their action.
+        # Shell builtins/system binaries that are always present and are not
+        # the *coverage point* of their action.
         SKIP_BUILTINS = {
-            "if", "then", "else", "elif", "fi", "do", "done", "for", "while",
-            "in", "pkill", "systemctl", "test", "echo", "exit", "return", "cd",
-            "export", "local", "source", "set", "sleep", "",
+            "pkill", "systemctl", "test", "echo", "exit", "return", "cd",
+            "export", "local", "source", "set", "sleep", "true", "false", "",
         }
+        CONTROL_PREFIXES = {"if", "then", "elif", "else", "do", "while", "until", "!", "{"}
+        CONTROL_CLOSERS = {"fi", "done", "esac", "}"}
+        UNSUPPORTED_KEYWORDS = {"for", "case", "select", "function"}
+
+        def split_unquoted(text):
+            """Split shell text on unquoted ;, &&, ||, |, newline outside $(...)."""
+            segs = []
+            buf = []
+            i, n = 0, len(text)
+            in_sq = False
+            in_dq = False
+            sub_stack = []
+            while i < n:
+                c = text[i]
+                if sub_stack:
+                    sq, dq, depth = sub_stack[-1]
+                    if sq:
+                        buf.append(c)
+                        if c == "'":
+                            sub_stack[-1] = (False, dq, depth)
+                        i += 1
+                        continue
+                    if c == "\\" and i + 1 < n:
+                        buf.append(text[i : i + 2])
+                        i += 2
+                        continue
+                    if c == "'" and not dq:
+                        sub_stack[-1] = (True, dq, depth)
+                        buf.append(c)
+                        i += 1
+                        continue
+                    if c == '"':
+                        sub_stack[-1] = (sq, not dq, depth)
+                        buf.append(c)
+                        i += 1
+                        continue
+                    if not dq and text.startswith("$(", i):
+                        sub_stack.append((False, False, 1))
+                        buf.append("$(")
+                        i += 2
+                        continue
+                    if not dq:
+                        if c == "(":
+                            sub_stack[-1] = (sq, dq, depth + 1)
+                        elif c == ")":
+                            if depth == 1:
+                                sub_stack.pop()
+                            else:
+                                sub_stack[-1] = (sq, dq, depth - 1)
+                    buf.append(c)
+                    i += 1
+                    continue
+                if in_sq:
+                    buf.append(c)
+                    if c == "'":
+                        in_sq = False
+                    i += 1
+                    continue
+                if in_dq:
+                    if c == "\\" and i + 1 < n:
+                        buf.append(text[i : i + 2])
+                        i += 2
+                        continue
+                    buf.append(c)
+                    if c == '"':
+                        in_dq = False
+                    i += 1
+                    continue
+                if c == "\\" and i + 1 < n:
+                    buf.append(text[i : i + 2])
+                    i += 2
+                    continue
+                if c == "'":
+                    in_sq = True
+                    buf.append(c)
+                    i += 1
+                    continue
+                if c == '"':
+                    in_dq = True
+                    buf.append(c)
+                    i += 1
+                    continue
+                if text.startswith("$(", i):
+                    sub_stack.append((False, False, 1))
+                    buf.append("$(")
+                    i += 2
+                    continue
+                if text.startswith("&&", i) or text.startswith("||", i):
+                    segs.append("".join(buf))
+                    buf = []
+                    i += 2
+                    continue
+                if c in ";|\n":
+                    segs.append("".join(buf))
+                    buf = []
+                    i += 1
+                    continue
+                buf.append(c)
+                i += 1
+            segs.append("".join(buf))
+            return segs
+
+        def extract_subshells(text):
+            """Return inner strings of top-level $(...) substitutions outside single quotes."""
+            out = []
+            i, n = 0, len(text)
+            in_sq = False
+            in_dq = False
+            while i < n:
+                c = text[i]
+                if in_sq:
+                    if c == "'":
+                        in_sq = False
+                    i += 1
+                    continue
+                if c == "\\" and i + 1 < n:
+                    i += 2
+                    continue
+                if c == "'" and not in_dq:
+                    in_sq = True
+                    i += 1
+                    continue
+                if c == '"':
+                    in_dq = not in_dq
+                    i += 1
+                    continue
+                if text.startswith("$(", i):
+                    start = i + 2
+                    i += 2
+                    depth = 1
+                    sub_sq = False
+                    sub_dq = False
+                    while i < n and depth > 0:
+                        sc = text[i]
+                        if sub_sq:
+                            if sc == "'":
+                                sub_sq = False
+                            i += 1
+                            continue
+                        if sc == "\\" and i + 1 < n:
+                            i += 2
+                            continue
+                        if sc == "'" and not sub_dq:
+                            sub_sq = True
+                        elif sc == '"':
+                            sub_dq = not sub_dq
+                        elif not sub_dq:
+                            if sc == "(":
+                                depth += 1
+                            elif sc == ")":
+                                depth -= 1
+                                if depth == 0:
+                                    out.append(text[start:i])
+                                    i += 1
+                                    break
+                        i += 1
+                    continue
+                i += 1
+            return out
+
+        def consume_shell_word(seg):
+            """Return (first_word, rest) honoring quotes and $(...) nesting."""
+            seg = seg.lstrip()
+            i, n = 0, len(seg)
+            in_sq = False
+            in_dq = False
+            sub_depth = 0
+            while i < n:
+                c = seg[i]
+                if in_sq:
+                    if c == "'":
+                        in_sq = False
+                    i += 1
+                    continue
+                if c == "\\" and i + 1 < n:
+                    i += 2
+                    continue
+                if c == "'" and not in_dq:
+                    in_sq = True
+                    i += 1
+                    continue
+                if c == '"':
+                    in_dq = not in_dq
+                    i += 1
+                    continue
+                if seg.startswith("$(", i):
+                    sub_depth += 1
+                    i += 2
+                    continue
+                if sub_depth > 0:
+                    if c == "(":
+                        sub_depth += 1
+                    elif c == ")":
+                        sub_depth -= 1
+                    i += 1
+                    continue
+                if not in_dq and c.isspace():
+                    break
+                i += 1
+            return seg[:i], seg[i:].lstrip()
 
         def extract_commands(action):
             """Return candidate command tokens from a shell action string."""
             cmds = set()
-            action = action.replace("\\", "")
+            for sub in extract_subshells(action):
+                cmds |= extract_commands(sub)
 
-            # $(...) subshell commands
-            for m in re.finditer(r"\$\(\s*([^\s)]+)", action):
-                cmd = m.group(1).strip()
-                if cmd and cmd not in SKIP_BUILTINS:
-                    cmds.add(cmd)
-
-            # Split on ;, &&, ||, | — take the first word of each segment.
             in_test = False
-            for seg in re.split(r";|&&|\|\||\|", action):
+            for seg in split_unquoted(action):
                 seg = seg.strip()
                 if not seg:
                     continue
-                # Compound [[ ... ]] predicates are not commands. Their
-                # command substitutions were collected above.
-                if in_test or seg.startswith("[["):
+                if in_test:
                     in_test = "]]" not in seg
                     continue
-                # Strip leading VAR=value assignments (may chain).
-                while True:
-                    m = re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", seg)
-                    if not m:
-                        break
-                    seg = seg[m.end():].strip()
-                    if seg.startswith("$("):
-                        # Skip past the $(...) — command already extracted above.
-                        depth, i = 0, 0
-                        while i < len(seg):
-                            if seg[i] == "(":
-                                depth += 1
-                            elif seg[i] == ")":
-                                depth -= 1
-                                if depth == 0:
-                                    break
-                            i += 1
-                        seg = seg[i + 1:].strip() if i < len(seg) else ""
-                    elif seg.split(None, 1):
-                        parts = seg.split(None, 1)
-                        seg = parts[1].strip() if len(parts) > 1 else ""
-                    else:
+                while seg:
+                    word, rest = consume_shell_word(seg)
+                    if word in CONTROL_PREFIXES:
+                        seg = rest
+                        continue
+                    if word in CONTROL_CLOSERS:
+                        if rest:
+                            raise AssertionError(
+                                "unexpected tokens after %r in shell action: %r" % (word, action)
+                            )
                         seg = ""
+                        break
+                    if word in UNSUPPORTED_KEYWORDS or word.startswith("("):
+                        raise AssertionError(
+                            "unsupported shell syntax %r in action: %r" % (word, action)
+                        )
+                    if word == "[[":
+                        # Compound [[ ... ]] predicates are not commands. Their
+                        # command substitutions were collected above.
+                        in_test = "]]" not in seg
+                        seg = ""
+                        break
+                    if re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", word):
+                        seg = rest
+                        continue
+                    break
                 if not seg:
                     continue
-                seg = seg.lstrip("'\"")
-                parts = seg.split()
-                if not parts:
-                    continue
-                word = parts[0].strip("'\"")
+                word, _ = consume_shell_word(seg)
+                word = word.strip("'\"")
                 if word and word not in SKIP_BUILTINS and not word.startswith("["):
                     cmds.add(word)
             return cmds
@@ -1396,6 +1612,18 @@ in
         assert extract_commands('[[ -f "Outlook.desktop" && -f "Word.desktop" ]]') == set()
         assert extract_commands('[[ -f "Outlook.desktop" && -f "Word.desktop" ]] && missing-helper') == {"missing-helper"}
         assert extract_commands('[[ -f "file" && $(omarchy-hw-x86) == yes ]] || other-helper') == {"omarchy-hw-x86", "other-helper"}
+        assert extract_commands('printf "%s" "one;two" && omarchy-helper') == {"printf", "omarchy-helper"}
+        assert extract_commands("if omarchy-check; then omarchy-launch-app; fi") == {"omarchy-check", "omarchy-launch-app"}
+        assert extract_commands("if [[ -f foo && -f bar ]]; then omarchy-launch-app; else omarchy-fallback; fi") == {"omarchy-launch-app", "omarchy-fallback"}
+        assert extract_commands("{ omarchy-pkg-present xpadneo || omarchy-pkg-present xpadneo-dkms; }") == {"omarchy-pkg-present"}
+        assert extract_commands('VAR=$(omarchy-check arg) omarchy-run') == {"omarchy-check", "omarchy-run"}
+        for unsupported in ("for x in a; do omarchy-run; done", "case $x in a) omarchy-run;; esac"):
+            try:
+                extract_commands(unsupported)
+            except AssertionError:
+                pass
+            else:
+                raise AssertionError("expected unsupported syntax to raise: %r" % unsupported)
 
         # (a) Menu actions — parse $OMARCHY_PATH/default/omarchy/omarchy-menu.jsonc
         # with the string-aware JSONC parser (tests/checks/jsonc.py, shared
@@ -1689,11 +1917,17 @@ in
             machine.succeed(as_demo("OMARCHY_SHELL_IPC_TIMEOUT=10s omarchy-menu summon root"))
             machine.wait_until_succeeds(layer_probe("omarchy-menu", True), timeout=30)
 
+        existing_foot = sorted(json.loads(machine.succeed(as_demo(
+            "hyprctl -j clients | jq -c \"[.[] | select(.class == \\\"foot\\\") | .address]\""
+        ))))
+        before_foot_json = json.dumps(existing_foot).replace('"', '\\"')
+
         send_chars_retry(
             "foot",
             ready=layer_probe("omarchy-menu", True),
             success=as_demo(
-                "hyprctl -j clients | jq -e \"map(select(.class == \\\"foot\\\")) | length > 0\""
+                "hyprctl -j clients | jq -e \"([.[] | select(.class == \\\"foot\\\") | .address] - "
+                + before_foot_json + ") | length > 0\""
             ),
             attempts=3,
             per_try_timeout=20,
@@ -1788,10 +2022,10 @@ in
             "WAYLAND_DISPLAY=wayland-1 grim /tmp/notif.png"
             + " && " + ocr_crop + "-normalize /tmp/notif-proc.png"
             + " && " + ocr_crop + "-auto-level /tmp/notif-proc-level.png"
-            + " && { tesseract /tmp/notif-proc.png stdout --psm 11;"
-            + " tesseract /tmp/notif-proc.png stdout --psm 6;"
-            + " tesseract /tmp/notif-proc-level.png stdout --psm 11;"
-            + " tesseract /tmp/notif-proc-level.png stdout --psm 6; } 2>/dev/null"
+            + " && { tesseract /tmp/notif-proc.png stdout --psm 11"
+            + " && tesseract /tmp/notif-proc.png stdout --psm 6"
+            + " && tesseract /tmp/notif-proc-level.png stdout --psm 11"
+            + " && tesseract /tmp/notif-proc-level.png stdout --psm 6; } 2>/dev/null"
         )
         try:
             machine.wait_until_succeeds(
@@ -1823,11 +2057,13 @@ in
         # negative OCR fixture prove that the content really disappeared.
         machine.succeed(as_demo("omarchy-shell notifications dismissAll"))
         machine.wait_until_succeeds(notification_probe(False), timeout=30)
-        # Negative fixture: the SAME OCR pipeline + matcher must FAIL when
-        # no popup is visible (proves the assertion has teeth, per the
-        # acceptance criteria).
-        machine.fail(as_demo(ocr_chain + " | grep -qi \"Acceptance notification\""))
-        machine.fail(as_demo(ocr_chain + " | grep -qi \"Shell notification rendering\""))
+        # Negative fixture: require capture + OCR to succeed, then verify
+        # neither popup string appears when no popup is visible.
+        dismissed_ocr = machine.succeed(as_demo(ocr_chain))
+        assert "acceptance notification" not in dismissed_ocr.lower(), \
+            "dismissed notification title still visible in OCR: %r" % dismissed_ocr
+        assert "shell notification rendering" not in dismissed_ocr.lower(), \
+            "dismissed notification body still visible in OCR: %r" % dismissed_ocr
 
     with machine.nested("volume OSD appears on sink change and hides"):
         machine.succeed(as_demo("pactl load-module module-null-sink sink_name=acceptance"))
@@ -1992,8 +2228,10 @@ in
             # transition is skipped to isolate the titlebar's pixels.
             machine.succeed(as_demo("OMARCHY_THEME_SKIP_BACKGROUND=1 omarchy-theme-set " + theme))
             machine.succeed(as_demo("omarchy-shell notifications dismissAll"))
-            def titlebar_pixels(_last=False):
+            def titlebar_rendered(_last=False):
                 client = titlebar_client()
+                if client is None:
+                    return False
                 x, y = client["at"]
                 width = client["size"][0]
                 crop = "%dx70+%d+%d" % (width, x, max(0, y - 35))
@@ -2003,13 +2241,11 @@ in
                     + " +repage /tmp/titlebar-crop.png"
                     " && magick /tmp/titlebar-crop.png -format %c histogram:info:-"
                     + " | grep -qi \"#" + color + "\""
+                    " && magick /tmp/titlebar-crop.png -resize 300% /tmp/titlebar-text.png"
+                    " && tesseract /tmp/titlebar-text.png stdout --psm 11 2>/dev/null"
+                    " | grep -qi AcceptanceTitlebar"
                 ))[0] == 0
-            retry(titlebar_pixels, timeout_seconds=30)
-            machine.wait_until_succeeds(as_demo(
-                "magick /tmp/titlebar-crop.png -resize 300% /tmp/titlebar-text.png"
-                " && tesseract /tmp/titlebar-text.png stdout --psm 11 2>/dev/null"
-                " | grep -qi AcceptanceTitlebar"
-            ), timeout=30)
+            retry(titlebar_rendered, timeout_seconds=45)
             machine.screenshot("titlebar-live-" + theme)
         address = titlebar_client()["address"]
         machine.succeed(lua_dispatch("hl.dsp.window.close({ window = " + json.dumps("address:" + address) + " })"))
@@ -2131,6 +2367,8 @@ in
         listing = plugin_listing()
         assert "demo.clock" in listing, listing
         assert listing["demo.clock"]["enabled"] is True, listing["demo.clock"]
+        assert "omarchy.clock" in listing and listing["omarchy.clock"]["enabled"] is False, \
+            listing.get("omarchy.clock")
 
         # Strict regression guard for the quickshell pin (pkgs/quickshell.nix):
         # the FIRST OSD call after the reload must render. On 0.3.0 the reload

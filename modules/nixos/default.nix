@@ -1640,6 +1640,7 @@ in
           };
           omarchy-recover-internal-monitor = {
             wantedBy = [ "graphical-session-pre.target" ];
+            after = [ "wayland-wm-env@hyprland.desktop.service" ];
             unitConfig.ConditionEnvironment = "XDG_SESSION_DESKTOP=Hyprland";
             path = [ "${cfg.package}/share/omarchy" ];
           };
