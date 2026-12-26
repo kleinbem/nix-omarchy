@@ -67,16 +67,23 @@ let
     done
   '';
 
-  # Targets Home Manager links itself, relative to $HOME: home.file, which
-  # also carries xdg.configFile/dataFile/stateFile.
-  hmTargets = map (file: file.target) (
-    lib.filter (file: file.enable) (lib.attrValues config.home.file)
-  );
-  # Whether Home Manager manages the path or one of its parent directories.
-  # Seeding there would replace HM's link with a copy (or write into a
-  # read-only store directory), and HM's next activation aborts on the file
-  # it no longer recognizes ("would be clobbered").
-  hmManages = target: lib.any (t: t == target || lib.hasPrefix "${t}/" target) hmTargets;
+  # Home Manager file entries, relative to $HOME: home.file, which also carries
+  # xdg.configFile/dataFile/stateFile.
+  hmFiles = lib.filter (file: file.enable) (lib.attrValues config.home.file);
+  # Whether Home Manager manages the path itself or a non-recursive parent
+  # directory (a read-only store directory symlink). Seeding there would
+  # replace HM's link with a copy (or fail trying to write into the store),
+  # and HM's next activation aborts on the file it no longer recognizes
+  # ("would be clobbered"). Recursively managed parent directories stay
+  # writable real directories where HM only links individual leaves during
+  # linkGeneration; the runtime [ ! -e ] && [ ! -L ] guard protects those
+  # leaves while allowing unlinked siblings to be seeded.
+  hmManages =
+    target:
+    lib.any (
+      file:
+      file.target == target || (!(file.recursive or false) && lib.hasPrefix "${file.target}/" target)
+    ) hmFiles;
 
   # Seed a user-editable file only if it does not already exist (or is a
   # legacy symlink into an omarchy tree, from older module versions that
@@ -317,9 +324,10 @@ in
           # symlink so the shell's FIRST plugin scan sees it. The vendor's
           # setup-user links it mid-session instead; a watched plugin tree
           # changing while the shell starts (or its registry rescan)
-          # destroys the lazily loaded panels at the 33783b1 rev — the
-          # dictation first-run step in pkgs/omarchy.nix fills this in only
-          # when still absent (superwhisper installed after the first login).
+          # destroys the lazily loaded panels at the 33783b1 rev (tracking:
+          # omacom/omarchy#9533, omacom/omarchy#10746) — the dictation
+          # first-run step in pkgs/omarchy.nix fills this in only when still
+          # absent (superwhisper installed after the first login).
           ${lib.optionalString (!hmManages ".config/omarchy/plugins/superwhisper-panel") ''
             if [ -d /run/current-system/sw/share/superwhisper/app/assets/omarchy-plugin/superwhisper-panel ] \
               && [ ! -e "$HOME/.config/omarchy/plugins/superwhisper-panel" ] \

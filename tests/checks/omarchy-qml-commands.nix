@@ -75,6 +75,16 @@ let
         (root / "Multi.qml").write_text(
             'Item {\n'
             '  function f() { Util.execDetached("first"); Util.execDetached("second") }\n'
+            '  function g() { Util.execDetached("echo Util.execDetached(ignored)") }\n'
+            '  function h() {\n'
+            '    Util.execDetached /* launch */ (\n'
+            '      ["true"]\n'
+            '    )\n'
+            '  }\n'
+            '  function r(value) {\n'
+            '    var q = value.replace(/\x27/g, "");\n'
+            '    Util.execDetached(`echo ''${/"/.test(value)}`); next()\n'
+            '  }\n'
             '}\n',
             encoding="utf-8",
         )
@@ -85,8 +95,11 @@ let
         'Comment.qml: Process worker: command: ["true"]',
         'Literal.qml: Util.execDetached(`printf ok new-helper`)',
         'Literal.qml: Util.execDetached(`printf ok\\u000anew-helper`)',
+        'Multi.qml: Util.execDetached ( ["true"] )',
+        'Multi.qml: Util.execDetached("echo Util.execDetached(ignored)")',
         'Multi.qml: Util.execDetached("first")',
         'Multi.qml: Util.execDetached("second")',
+        'Multi.qml: Util.execDetached(`echo ''${/"/.test(value)}`)',
     ], got
   '';
 in
