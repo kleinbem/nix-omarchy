@@ -6,7 +6,6 @@
   pipewire,
   systemd,
   tailscale,
-  writeText,
   glib,
   python3,
   nodejs,
@@ -18,7 +17,6 @@
   pythonWithGi,
   pythonWithFonttools,
   runtimeManifest,
-  nixosPluginSrc,
   agentMenuEntries,
 }:
 ''

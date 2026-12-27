@@ -202,7 +202,6 @@ let
   runtimeDeps = filterExcluded runtimeDepsAll;
   runtimeDepsAll = import ./packages.nix {
     inherit
-      lib
       pkgs
       quickshellPkg
       ;

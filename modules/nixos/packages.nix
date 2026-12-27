@@ -1,6 +1,5 @@
 # Core desktop-session runtime package set (extracted from modules/nixos/default.nix).
 {
-  lib,
   pkgs,
   quickshellPkg,
 }:

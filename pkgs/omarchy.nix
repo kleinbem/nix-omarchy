@@ -126,7 +126,6 @@ stdenv.mkDerivation (_finalAttrs: {
       pipewire
       systemd
       tailscale
-      writeText
       glib
       python3
       nodejs
@@ -138,7 +137,6 @@ stdenv.mkDerivation (_finalAttrs: {
       pythonWithGi
       pythonWithFonttools
       runtimeManifest
-      nixosPluginSrc
       agentMenuEntries
       ;
   };
@@ -149,19 +147,10 @@ stdenv.mkDerivation (_finalAttrs: {
 
   installPhaseScript = import ./omarchy-install-phase.nix {
     inherit
-      lib
-      bash
-      coreutils
-      gnugrep
-      nodejs
       python3
-      systemd
-      tailscale
       util-linux
       writeText
-      runtimeManifest
       nixosPluginSrc
-      pythonWithGi
       ;
   };
 

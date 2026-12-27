@@ -1,18 +1,9 @@
 # Vendored basecamp/omarchy installPhase script (extracted from pkgs/omarchy.nix).
 {
-  lib,
-  bash,
-  coreutils,
-  gnugrep,
-  nodejs,
   python3,
-  systemd,
-  tailscale,
   util-linux,
   writeText,
-  runtimeManifest,
   nixosPluginSrc,
-  pythonWithGi,
 }:
 ''
   runHook preInstall
