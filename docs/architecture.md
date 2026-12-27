@@ -17,8 +17,8 @@ flowchart LR
 | Path | Role | Key Entry Points |
 |---|---|---|
 | `flake.nix`, `config.nix` | Pins upstream `omarchy-src` and exports NixOS/Home-Manager modules, packages, templates, and checks. | `flake.nix`, `config.nix` |
-| `pkgs/` | Derivations packaging vendored upstream Omarchy themes, scripts, and Quickshell/Hyprland assets. | `pkgs/` |
-| `modules/` | NixOS and Home-Manager integration modules wiring vendored Omarchy into a desktop session. | `modules/` |
+| `pkgs/` | Derivations packaging vendored upstream Omarchy themes, scripts, and Quickshell/Hyprland assets (`pkgs/omarchy.nix` with phase helpers `omarchy-post-patch.nix` and `omarchy-install-phase.nix`). | `pkgs/omarchy.nix`, `pkgs/omarchy-post-patch.nix`, `pkgs/omarchy-install-phase.nix` |
+| `modules/` | NixOS and Home-Manager integration modules wiring vendored Omarchy into a desktop session (`modules/nixos/default.nix`, `modules/nixos/packages.nix`, `modules/home-manager/default.nix`). | `modules/nixos/default.nix`, `modules/nixos/packages.nix`, `modules/home-manager/default.nix` |
 | `templates/`, `example/` | Starter configurations and runnable examples. | `templates/`, `example/` |
 | `tests/`, `scripts/` | Automated flake checks, smoke checks, and maintenance helpers. | `tests/`, `scripts/` |
 | `docs/`, `skills/` | Detailed design docs and agent skills for Omarchy customization. | `docs/`, `skills/` |
