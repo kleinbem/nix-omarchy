@@ -81,7 +81,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      - uses: kleinbem/actions/nix-setup@f5247b1f4cfc750c0379c92b2c60abf1ef8902af # v1.11.0
+      - uses: kleinbem/actions/nix-setup@d24fe938b1d979a618351be4173beb8294d8578d # v1.13.0
         if: steps.release.outputs.changed == 'true'
         with:
           github-token: ${{ github.token }}
