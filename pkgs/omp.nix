@@ -26,11 +26,11 @@
 }:
 stdenv.mkDerivation (finalAttrs: {
   pname = "omp";
-  version = "19.8.6";
+  version = "19.8.15";
 
   src = fetchurl {
     url = "https://github.com/can1357/oh-my-pi/releases/download/v${finalAttrs.version}/omp-linux-x64";
-    hash = "sha256-22FELLiS/xV3EkJDIlUSGlatwW+CBNvg9P2NwELjbRQ=";
+    hash = "sha256-IhKPIOrxsotpcId1SEhRIM4zBh1A74QmIvTVMnhdC04=";
   };
 
   nativeBuildInputs = [ makeBinaryWrapper ];
