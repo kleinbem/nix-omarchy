@@ -56,13 +56,13 @@
 
 stdenv.mkDerivation (finalAttrs: {
   pname = "owe";
-  version = "0.2.21";
+  version = "0.2.24";
 
   src = fetchFromGitHub {
     owner = "omacom";
     repo = "owe";
     rev = "v${finalAttrs.version}";
-    hash = "sha256-kntqzFZzpWG8jS2NYz7+SuHczET21xqi0I7hZvUpo9Q=";
+    hash = "sha256-3bwG2qRUz6SbHWqtu3g8mDUX/4RXBgQBk524VQPjnWc=";
   };
 
   nativeBuildInputs = [
